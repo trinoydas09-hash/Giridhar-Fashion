@@ -504,8 +504,8 @@ export function CheckoutClient({
               <li key={item.id} className="py-4 flex gap-3.5">
                 <div className="w-16 h-20 shrink-0 bg-white border border-[#E4DDD0] overflow-hidden">
                   <SafeImage
-                    src={item.image_url}
-                    alt={item.product_name}
+                    src={catalog.find((product) => product.id === item.product_id)?.images.find((image) => image.colour?.toLowerCase() === item.colour.toLowerCase())?.url || item.image_url}
+                    alt={`${item.product_name} - ${item.colour}`}
                     className="w-full h-full object-cover"
                   />
                 </div>
