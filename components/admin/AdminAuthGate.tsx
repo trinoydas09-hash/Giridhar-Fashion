@@ -26,7 +26,8 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
     claimedEmail: null,
   });
 
-  const [email, setEmail] = useState('trinoydas10@gmail.com');
+  // Never prefill the administrator email; it must be entered manually.
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -60,10 +61,6 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
               }
             }
           }
-        }
-
-        if (data.claimedEmail) {
-          setEmail(data.claimedEmail);
         }
 
         setAuthState({
@@ -216,15 +213,19 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
             <div>
               <label htmlFor="admin-email" className="block text-xs font-semibold tracking-[0.12em] uppercase text-[#242424] mb-1.5">
                 Admin Email
               </label>
               <input
                 id="admin-email"
+                name="admin-login-email"
                 type="email"
                 required
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full border border-[#D8CFC0] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#242424] focus:outline-none focus:border-[#173D32]"
@@ -237,8 +238,10 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
               </label>
               <input
                 id="admin-password"
+                name="admin-login-password"
                 type="password"
                 required
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={authState.requiresSetupClaim ? 'Minimum 8 characters' : 'Enter password'}
@@ -255,6 +258,7 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
                   id="admin-confirm"
                   type="password"
                   required
+                  autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter password"
