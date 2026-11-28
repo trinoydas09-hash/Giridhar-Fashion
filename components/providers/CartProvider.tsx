@@ -47,7 +47,10 @@ function toCartItem(product: Product, variant: ProductVariant, quantity: number)
     product_id: product.id,
     product_slug: product.slug,
     product_name: product.name,
-    image_url: product.images[0]?.url || '/images/products/cable-knit-forest.svg',
+    image_url:
+      product.images.find((image) => image.colour?.toLowerCase() === variant.colour.toLowerCase())?.url ||
+      product.images[0]?.url ||
+      '/images/products/cable-knit-forest.svg',
     variant_id: variant.id,
     colour: variant.colour,
     colour_hex: variant.colour_hex,
