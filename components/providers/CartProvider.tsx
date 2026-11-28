@@ -165,6 +165,45 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items, hydrated]);
 
+  // Refresh persisted cart thumbnails from the currently selected variant colour.
+  // This also repairs older cart entries whose image_url was saved before colour mapping existed.
+  useEffect(() => {
+    if (!hydrated || catalogProducts.length === 0) return;
+
+    const syncVariantImage = (item: CartItem): CartItem => {
+      if (item.item_type === 'surprise_box') return item;
+      const product = catalogProducts.find((entry) => entry.id === item.product_id);
+      if (!product) return item;
+
+      const selectedColour = item.colour?.trim().toLowerCase();
+      const matchingImage = selectedColour
+        ? product.images.find((image) => image.colour?.trim().toLowerCase() === selectedColour)
+        : undefined;
+      const imageUrl = matchingImage?.url || '';
+
+      return item.image_url === imageUrl ? item : { ...item, image_url: imageUrl };
+    };
+
+    setItems((current) => {
+      const next = current.map(syncVariantImage);
+      return next.every((item, index) => item === current[index]) ? current : next;
+    });
+    setBuyNowItem((current) => (current ? syncVariantImage(current) : current));
+  }, [catalogProducts, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (buyNowItem) {
+        window.sessionStorage.setItem(BUY_NOW_STORAGE_KEY, JSON.stringify(buyNowItem));
+      } else {
+        window.sessionStorage.removeItem(BUY_NOW_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [buyNowItem, hydrated]);
+
   const addItem = useCallback((product: Product, variant: ProductVariant, quantity: number) => {
     const newItem = toCartItem(product, variant, quantity);
     setItems((prev) => {
