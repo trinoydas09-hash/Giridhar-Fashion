@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { slugify } from '@/lib/utils/format';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { Category, Product, ProductImage, ProductSpecification, ProductVariant, StockStatus } from '@/types/store';
 
 interface AdminProductEditorProps {
@@ -112,9 +113,30 @@ export function AdminProductEditor({
     try {
       const form = new FormData();
       form.append('file', file);
+      // Use the latest Supabase session token so uploads do not fail
+      // when the dashboard's original access token has expired.
+      let uploadToken = token;
+      const supabase = createSupabaseBrowserClient();
+      if (supabase) {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !sessionData.session) {
+          throw new Error('Your admin session has expired. Please sign in again.');
+        }
+
+        let currentSession = sessionData.session;
+        if (currentSession.expires_at && currentSession.expires_at <= Math.floor(Date.now() / 1000) + 60) {
+          const { data: refreshedData, error: refreshError } = await supabase.auth.refreshSession();
+          if (refreshError || !refreshedData.session) {
+            throw new Error('Your admin session has expired. Please sign in again.');
+          }
+          currentSession = refreshedData.session;
+        }
+        uploadToken = currentSession.access_token;
+      }
+
       const res = await fetch('/api/admin/upload', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${uploadToken}` },
         body: form,
       });
       const data = await res.json();
