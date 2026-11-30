@@ -46,8 +46,14 @@ function getEncryptionKey(): Buffer {
   if (globalThis.__giridharSecretKey) {
     return globalThis.__giridharSecretKey;
   }
+  const configuredKey = process.env.CREDENTIALS_ENCRYPTION_KEY?.trim();
+  // Production must never silently fall back to another credential or an
+  // ephemeral key: doing so can make stored provider secrets unreadable.
+  if (!configuredKey && process.env.VERCEL_ENV === 'production') {
+    throw new Error('CREDENTIALS_ENCRYPTION_KEY is required in production.');
+  }
   const source =
-    process.env.CREDENTIALS_ENCRYPTION_KEY?.trim() ||
+    configuredKey ||
     process.env.ADMIN_SESSION_SECRET?.trim() ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
     'giridhar-preview-ephemeral-local-secret-v1';
