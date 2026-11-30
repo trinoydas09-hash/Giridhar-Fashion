@@ -166,8 +166,9 @@ export function verifyAdminSessionToken(token: string): { valid: boolean; email?
 }
 
 export async function requireAdminRequest(
-  request: Request
-): Promise<{ authorized: true; email: string } | { authorized: false; error: string; status: number }> {
+  request: Request,
+  options: { requireMfa?: boolean } = {}
+): Promise<{ authorized: true; email: string; aal?: string } | { authorized: false; error: string; status: number }> {
   if (isSupabaseConfigured()) {
     const supabase = await createSupabaseServerClient();
     const adminClient = createSupabaseAdminClient();
@@ -186,6 +187,16 @@ export async function requireAdminRequest(
       return { authorized: false, error: 'Authentication required.', status: 401 };
     }
 
+    const { data: assurance, error: assuranceErr } = await supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel(bearer || undefined);
+    if (assuranceErr) {
+      return { authorized: false, error: 'Unable to verify authentication assurance level.', status: 401 };
+    }
+    const aal = assurance?.currentLevel || 'aal1';
+    if (options.requireMfa !== false && aal !== 'aal2') {
+      return { authorized: false, error: 'Two-factor verification required.', status: 403 };
+    }
+
     // When the browser sends a Bearer token, the cookie-based SSR client
     // does not automatically inherit it. Use a client carrying that exact
     // verified JWT for the profile/RLS query; otherwise fall back to the
@@ -202,7 +213,7 @@ export async function requireAdminRequest(
       return { authorized: false, error: 'Administrator privileges required.', status: 403 };
     }
 
-    return { authorized: true, email: profile.email || userData.user.email || 'admin' };
+    return { authorized: true, email: profile.email || userData.user.email || 'admin', aal };
   }
 
   // Preview Mode: verify HMAC Bearer token
