@@ -30,11 +30,16 @@ const chatRequestSchema = z.object({
 });
 
 function getClientIdentifier(req: NextRequest): string {
+  // Prefer the IP supplied by Vercel's edge rather than a client-controlled
+  // forwarded chain. The in-memory limiter remains best-effort per instance.
+  const edgeIp = req.headers.get('x-real-ip');
+  if (edgeIp) return edgeIp.trim() || 'anonymous';
+
   const forwarded = req.headers.get('x-forwarded-for');
   if (forwarded) {
-    return forwarded.split(',')[0]?.trim() || 'anonymous';
+    return forwarded.split(',').at(-1)?.trim() || 'anonymous';
   }
-  return req.headers.get('x-real-ip') || 'anonymous';
+  return 'anonymous';
 }
 
 export async function GET() {

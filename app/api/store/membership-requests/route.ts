@@ -14,12 +14,23 @@ const createRequestSchema = z.object({
 });
 
 function getClientIp(req: NextRequest): string {
+  // Prefer Vercel's edge-provided IP. Forwarded headers are fallback only.
+  const edgeIp = req.headers.get('x-real-ip');
+  if (edgeIp) return edgeIp.trim() || 'anonymous';
   const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0]?.trim() || 'anonymous';
-  return req.headers.get('x-real-ip') || 'anonymous';
+  if (forwarded) return forwarded.split(',').at(-1)?.trim() || 'anonymous';
+  return 'anonymous';
 }
 
 export async function GET(req: NextRequest) {
+  const ip = getClientIp(req);
+  const limit = checkSlidingRateLimit(`mreq-check:${ip}`, 10, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Too many membership code checks. Please try again later.' },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+    );
+  }
   const code = req.nextUrl.searchParams.get('code')?.trim() || '';
   if (!code) {
     return NextResponse.json(

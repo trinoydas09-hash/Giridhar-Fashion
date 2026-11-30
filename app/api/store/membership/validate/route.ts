@@ -20,9 +20,12 @@ const validateSchema = z.object({
 });
 
 function getClientIp(req: NextRequest): string {
+  // Prefer Vercel's edge-provided IP. Forwarded headers are fallback only.
+  const edgeIp = req.headers.get('x-real-ip');
+  if (edgeIp) return edgeIp.trim() || 'anonymous';
   const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0]?.trim() || 'anonymous';
-  return req.headers.get('x-real-ip') || 'anonymous';
+  if (forwarded) return forwarded.split(',').at(-1)?.trim() || 'anonymous';
+  return 'anonymous';
 }
 
 export async function POST(req: NextRequest) {

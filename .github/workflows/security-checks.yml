@@ -2,9 +2,9 @@ name: Security and code checks
 
 on:
   pull_request:
-    branches: [fix/global-styling-diagnostic]
+    branches: [fix/global-styling-diagnostic, 'security/**']
   push:
-    branches: [security/hardening-readonly-preserving]
+    branches: ['security/**']
 
 permissions:
   contents: read
