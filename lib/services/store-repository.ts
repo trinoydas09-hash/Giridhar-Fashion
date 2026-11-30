@@ -901,7 +901,10 @@ export async function deleteOffer(id: string): Promise<void> {
 // PREMIUM MEMBERSHIP CONFIGURATION
 // ============================================================================
 
-export async function updateMembershipConfig(input: MembershipConfig): Promise<MembershipConfig> {
+export async function updateMembershipConfig(
+  input: MembershipConfig,
+  clientOverride?: NonNullable<ReturnType<typeof createSupabaseAdminClient>>
+): Promise<MembershipConfig> {
   const now = new Date().toISOString();
   const merged: MembershipConfig = {
     ...input,
@@ -910,8 +913,11 @@ export async function updateMembershipConfig(input: MembershipConfig): Promise<M
   };
 
   if (isSupabaseConfigured()) {
-    const admin = createSupabaseAdminClient();
-    if (!admin) throw new Error('SUPABASE_SERVICE_ROLE_KEY is required.');
+    // Prefer the service-role client when configured; otherwise use the verified
+    // admin user's Bearer-token client so the membership_settings admin RLS policy
+    // can authorize this write without requiring a service-role key in Vercel.
+    const admin = clientOverride ?? createSupabaseAdminClient();
+    if (!admin) throw new Error('Admin database client unavailable. Please sign in again and retry.');
     const { data, error } = await admin
       .from('membership_settings')
       .upsert(merged)
