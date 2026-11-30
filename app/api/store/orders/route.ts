@@ -33,11 +33,14 @@ const orderSchema = z.object({
 });
 
 function getClientIdentifier(req: NextRequest): string {
+  // Vercel sets x-real-ip at the edge. Prefer it over the client-supplied
+  // x-forwarded-for chain to reduce trivial header spoofing.
+  const edgeIp = req.headers.get('x-real-ip');
+  if (edgeIp) return edgeIp.trim();
+
   const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) {
-    return forwarded.split(',')[0]?.trim() || 'anonymous';
-  }
-  return req.headers.get('x-real-ip') || 'anonymous';
+  if (forwarded) return forwarded.split(',').at(-1)?.trim() || 'anonymous';
+  return 'anonymous';
 }
 
 export async function POST(req: NextRequest) {
