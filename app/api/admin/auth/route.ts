@@ -62,6 +62,12 @@ export async function POST(req: NextRequest) {
     }
 
     const info = getAdminAuthModeInfo();
+    if (process.env.VERCEL_ENV === 'production') {
+      return NextResponse.json(
+        { error: 'Supabase Auth must be configured for production administrator access.' },
+        { status: 503 }
+      );
+    }
     if (info.mode === 'supabase') {
       return NextResponse.json(
         { error: 'Supabase Auth is active. Sign in via Supabase client authentication.' },
