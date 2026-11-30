@@ -39,6 +39,7 @@ export function AdminMembershipManager({
           ...draft,
           // Normalize optional/legacy DB fields before sending them to the strict API schema.
           id: String(draft.id ?? 'default-membership'),
+          is_active: Boolean(draft.is_active),
           name: String(draft.name ?? 'GIRIDHAR Premium Membership'),
           tagline: String(draft.tagline ?? 'A more exclusive way to experience fashion'),
           hero_description: String(draft.hero_description ?? 'Enjoy exclusive fashion benefits with GIRIDHAR FASHION.'),
