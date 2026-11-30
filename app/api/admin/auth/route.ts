@@ -22,9 +22,9 @@ export async function GET(req: NextRequest) {
   let adminEmail: string | null = null;
 
   if (info.mode === 'supabase' || hasAuthHeader) {
-    const check = await requireAdminRequest(req);
+    const check = await requireAdminRequest(req, { requireMfa: false });
     if (check.authorized) {
-      authenticated = true;
+      authenticated = check.aal === 'aal2';
       adminEmail = check.email;
     }
   }
@@ -32,6 +32,8 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ...info,
     authenticated,
+    adminVerified: info.mode === 'supabase' ? Boolean(adminEmail) : false,
+    mfaRequired: info.mode === 'supabase',
     adminEmail,
   });
 }
@@ -60,6 +62,12 @@ export async function POST(req: NextRequest) {
     }
 
     const info = getAdminAuthModeInfo();
+    if (process.env.VERCEL_ENV === 'production') {
+      return NextResponse.json(
+        { error: 'Supabase Auth must be configured for production administrator access.' },
+        { status: 503 }
+      );
+    }
     if (info.mode === 'supabase') {
       return NextResponse.json(
         { error: 'Supabase Auth is active. Sign in via Supabase client authentication.' },
