@@ -37,6 +37,16 @@ export function AdminMembershipManager({
         },
         body: JSON.stringify({
           ...draft,
+          // Normalize optional/legacy DB fields before sending them to the strict API schema.
+          id: String(draft.id ?? 'default-membership'),
+          name: String(draft.name ?? 'GIRIDHAR Premium Membership'),
+          tagline: String(draft.tagline ?? 'A more exclusive way to experience fashion'),
+          hero_description: String(draft.hero_description ?? 'Enjoy exclusive fashion benefits with GIRIDHAR FASHION.'),
+          billing_period_label: String(draft.billing_period_label ?? 'one-time'),
+          validity_text: String(draft.validity_text ?? 'Validity will be confirmed upon enrollment.'),
+          promo_banner_text: String(draft.promo_banner_text ?? ''),
+          cta_button_label: String(draft.cta_button_label ?? 'Join Membership'),
+          whatsapp_message_template: String(draft.whatsapp_message_template ?? 'Hello, I would like to know more about GIRIDHAR FASHION Premium Membership.'),
           price_bdt: Number(draft.price_bdt) || 0,
           discount_percentage: Number(draft.discount_percentage) || 0,
           // Older membership rows may contain missing text fields. Normalize them
