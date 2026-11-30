@@ -216,6 +216,16 @@ export async function requireAdminRequest(
     return { authorized: true, email: profile.email || userData.user.email || 'admin', aal };
   }
 
+  // Never fall back to local preview credentials on the production deployment.
+  // A missing Supabase configuration must fail closed rather than expose a weaker admin path.
+  if (process.env.VERCEL_ENV === 'production') {
+    return {
+      authorized: false,
+      error: 'Supabase Auth must be configured for production administrator access.',
+      status: 503,
+    };
+  }
+
   // Preview Mode: verify HMAC Bearer token
   const authHeader = request.headers.get('authorization');
   if (!authHeader?.startsWith('Bearer ')) {
