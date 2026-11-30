@@ -29,19 +29,21 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({
-    ...info,
-    authenticated,
-    adminVerified: info.mode === 'supabase' ? Boolean(adminEmail) : false,
-    mfaRequired: info.mode === 'supabase',
-    adminEmail,
-  });
+  return NextResponse.json(
+    {
+      ...info,
+      authenticated,
+      adminVerified: info.mode === 'supabase' ? Boolean(adminEmail) : false,
+      mfaRequired: info.mode === 'supabase',
+      adminEmail,
+    },
+    { headers: { 'Cache-Control': 'private, no-store, max-age=0' } }
+  );
 }
 
 export async function POST(req: NextRequest) {
-  const clientIp = req.headers.get('x-real-ip')
-    || req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()
-    || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  const clientIp = req.headers.get('x-real-ip')?.trim()
+    || req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
     || 'unknown';
   const limit = checkSlidingRateLimit(`admin-auth:${clientIp.slice(0, 100)}`, 5, 15 * 60_000);
   if (!limit.allowed) {
