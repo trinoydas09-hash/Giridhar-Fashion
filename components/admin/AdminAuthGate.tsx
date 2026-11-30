@@ -32,6 +32,11 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [authStep, setAuthStep] = useState<'credentials' | 'enroll' | 'challenge'>('credentials');
+  const [factorId, setFactorId] = useState('');
+  const [qrCode, setQrCode] = useState('');
+  const [totpSecret, setTotpSecret] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -101,20 +106,47 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
           setError(signErr?.message || 'Invalid credentials.');
           return;
         }
+        const token = data.session.access_token;
         const verifyRes = await fetch('/api/admin/auth', {
-          headers: { Authorization: `Bearer ${data.session.access_token}` },
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
         });
         const verifyJson = await verifyRes.json();
-        if (!verifyJson.authenticated) {
+        if (!verifyJson.adminVerified) {
           await sb.auth.signOut();
           setError('This account does not have administrator privileges in profiles.');
           return;
         }
-        onAuthenticated({
-          token: data.session.access_token,
-          email: verifyJson.adminEmail || email.trim(),
-          mode: 'supabase',
+
+        const { data: factorData, error: factorError } = await sb.auth.mfa.listFactors();
+        if (factorError) {
+          setError(factorError.message);
+          return;
+        }
+        const verifiedTotp = factorData.totp.find((factor) => factor.status === 'verified');
+        if (verifiedTotp) {
+          setFactorId(verifiedTotp.id);
+          setAuthStep('challenge');
+          setError(null);
+          return;
+        }
+
+        const pendingTotp = factorData.totp.find((factor) => factor.status !== 'verified');
+        if (pendingTotp) {
+          await sb.auth.mfa.unenroll({ factorId: pendingTotp.id });
+        }
+        const enrollment = await sb.auth.mfa.enroll({
+          factorType: 'totp',
+          friendlyName: 'GIRIDHAR Admin',
         });
+        if (enrollment.error || !enrollment.data) {
+          setError(enrollment.error?.message || 'Unable to start authenticator setup.');
+          return;
+        }
+        setFactorId(enrollment.data.id);
+        setQrCode(enrollment.data.totp.qr_code);
+        setTotpSecret(enrollment.data.totp.secret);
+        setAuthStep('enroll');
         return;
       }
 
@@ -151,6 +183,68 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
       });
     } catch {
       setError('Unable to sign in right now. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const completeTotpVerification = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const sb = createSupabaseBrowserClient();
+      if (!sb) throw new Error('Supabase client configuration missing.');
+      const { data: challenge, error: challengeError } = await sb.auth.mfa.challenge({ factorId });
+      if (challengeError || !challenge) throw challengeError || new Error('Unable to create MFA challenge.');
+      const { error: verifyError } = await sb.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.id,
+        code: verificationCode.replace(/\\s/g, ''),
+      });
+      if (verifyError) throw verifyError;
+      const { data: sessionData } = await sb.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error('Verified session not found. Please sign in again.');
+      const response = await fetch('/api/admin/auth', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      const result = await response.json();
+      if (!response.ok || !result.authenticated) throw new Error('Two-factor verification was not confirmed by the server.');
+      onAuthenticated({ token, email: result.adminEmail || email.trim(), mode: 'supabase' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Two-factor verification failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const verifyEnrollment = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const sb = createSupabaseBrowserClient();
+      if (!sb) throw new Error('Supabase client configuration missing.');
+      const { data: challenge, error: challengeError } = await sb.auth.mfa.challenge({ factorId });
+      if (challengeError || !challenge) throw challengeError || new Error('Unable to create MFA challenge.');
+      const { error: verifyError } = await sb.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.id,
+        code: verificationCode.replace(/\\s/g, ''),
+      });
+      if (verifyError) throw verifyError;
+      const { data: sessionData } = await sb.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error('Verified session not found. Please sign in again.');
+      const response = await fetch('/api/admin/auth', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      const result = await response.json();
+      if (!response.ok || !result.authenticated) throw new Error('Authenticator setup could not be confirmed.');
+      onAuthenticated({ token, email: result.adminEmail || email.trim(), mode: 'supabase' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authenticator setup failed.');
     } finally {
       setSubmitting(false);
     }
@@ -213,6 +307,7 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
             </div>
           )}
 
+          {authStep === 'credentials' ? (
           <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
             <div>
               <label htmlFor="admin-email" className="block text-xs font-semibold tracking-[0.12em] uppercase text-[#242424] mb-1.5">
@@ -279,6 +374,27 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
                 : 'Sign In to Dashboard'}
             </button>
           </form>
+          ) : authStep === 'enroll' ? (
+            <div className="space-y-4">
+              <div className="text-sm font-semibold text-[#242424]">Set up your authenticator app</div>
+              <p className="text-xs text-[#5A5853]">Scan this QR code with Google Authenticator, Microsoft Authenticator, or another TOTP app.</p>
+              {qrCode && <div className="flex justify-center p-3 bg-white border border-[#E4DDD0]"><img src={qrCode} alt="Authenticator setup QR code" className="w-48 h-48" /></div>}
+              <div className="text-xs text-[#5A5853]">Can’t scan? Enter this setup key manually:</div>
+              <div className="p-3 bg-[#F5F0E7] border border-[#E4DDD0] font-mono text-xs break-all select-all">{totpSecret}</div>
+              <label htmlFor="admin-totp-enroll" className="block text-xs font-semibold uppercase text-[#242424]">6-digit verification code</label>
+              <input id="admin-totp-enroll" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} className="w-full border border-[#D8CFC0] bg-[#FAF9F6] px-3.5 py-2.5 text-sm tracking-[0.3em]" />
+              <button type="button" disabled={submitting || verificationCode.length !== 6} onClick={verifyEnrollment} className="w-full py-3.5 bg-[#173D32] text-[#FAF9F6] text-xs font-bold tracking-[0.15em] uppercase disabled:opacity-60">{submitting ? 'Verifying...' : 'Verify & Enable 2FA'}</button>
+              <p className="text-[11px] text-[#5A5853]">Save your authenticator app securely. If you lose access, an account owner must reset the factor through Supabase Auth.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="text-sm font-semibold text-[#242424]">Two-factor verification</div>
+              <p className="text-xs text-[#5A5853]">Enter the current 6-digit code from your authenticator app to continue.</p>
+              <input aria-label="Authenticator verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} className="w-full border border-[#D8CFC0] bg-[#FAF9F6] px-3.5 py-2.5 text-sm tracking-[0.3em]" />
+              <button type="button" disabled={submitting || verificationCode.length !== 6} onClick={completeTotpVerification} className="w-full py-3.5 bg-[#173D32] text-[#FAF9F6] text-xs font-bold tracking-[0.15em] uppercase disabled:opacity-60">{submitting ? 'Verifying...' : 'Verify & Enter Dashboard'}</button>
+              <button type="button" onClick={() => { setAuthStep('credentials'); setVerificationCode(''); setPassword(''); }} className="w-full text-xs text-[#5A5853] underline">Back to sign in</button>
+            </div>
+          )}
         </div>
 
         <div className="text-center">
