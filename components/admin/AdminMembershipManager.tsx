@@ -39,11 +39,30 @@ export function AdminMembershipManager({
           ...draft,
           price_bdt: Number(draft.price_bdt) || 0,
           discount_percentage: Number(draft.discount_percentage) || 0,
-          benefits: draft.benefits.filter((b) => b.title.trim() && b.description.trim()),
-          how_it_works: draft.how_it_works
-            .filter((s) => s.title.trim() && s.description.trim())
-            .map((s, idx) => ({ ...s, step_number: idx + 1 })),
-          faqs: draft.faqs.filter((f) => f.question.trim() && f.answer.trim()),
+          // Older membership rows may contain missing text fields. Normalize them
+          // before trimming so one incomplete legacy row cannot block every save.
+          benefits: (Array.isArray(draft.benefits) ? draft.benefits : [])
+            .filter((b) => String(b?.title ?? '').trim() && String(b?.description ?? '').trim())
+            .map((b) => ({
+              ...b,
+              title: String(b?.title ?? '').trim(),
+              description: String(b?.description ?? '').trim(),
+            })),
+          how_it_works: (Array.isArray(draft.how_it_works) ? draft.how_it_works : [])
+            .filter((s) => String(s?.title ?? '').trim() && String(s?.description ?? '').trim())
+            .map((s, idx) => ({
+              ...s,
+              title: String(s?.title ?? '').trim(),
+              description: String(s?.description ?? '').trim(),
+              step_number: idx + 1,
+            })),
+          faqs: (Array.isArray(draft.faqs) ? draft.faqs : [])
+            .filter((f) => String(f?.question ?? '').trim() && String(f?.answer ?? '').trim())
+            .map((f) => ({
+              ...f,
+              question: String(f?.question ?? '').trim(),
+              answer: String(f?.answer ?? '').trim(),
+            })),
         }),
       });
       const responseText = await res.text();
