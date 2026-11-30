@@ -85,6 +85,8 @@ export async function POST(req: NextRequest) {
         product_id: data.id || '',
         url: sanitizeMediaUrl(img.url),
         alt_text: img.alt_text || data.name,
+        // Preserve the colour selected for each image in the admin editor.
+        colour: img.colour ?? null,
         display_order: i + 1,
         is_primary: i === 0,
       })),
