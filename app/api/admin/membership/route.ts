@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminRequest } from '@/lib/security/auth';
 import { updateMembershipConfig } from '@/lib/services/store-repository';
+import { createSupabaseUserClient } from '@/lib/supabase/server';
 
 const membershipSchema = z.object({
   id: z.string().default('default-membership'),
@@ -62,10 +63,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const membership = await updateMembershipConfig({
-      ...parsed.data,
-      updated_at: new Date().toISOString(),
-    });
+    const authHeader = req.headers.get('authorization');
+    const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const adminUserClient = bearer ? createSupabaseUserClient(bearer) : null;
+
+    const membership = await updateMembershipConfig(
+      {
+        ...parsed.data,
+        updated_at: new Date().toISOString(),
+      },
+      adminUserClient ?? undefined
+    );
     return NextResponse.json({ membership }, { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to save membership settings.';

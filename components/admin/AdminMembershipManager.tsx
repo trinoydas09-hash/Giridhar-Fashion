@@ -46,16 +46,31 @@ export function AdminMembershipManager({
           faqs: draft.faqs.filter((f) => f.question.trim() && f.answer.trim()),
         }),
       });
-      const data = await res.json();
+      const responseText = await res.text();
+      let data: { error?: string; membership?: MembershipConfig };
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        throw new Error(
+          responseText.trim().slice(0, 240) ||
+            `The server returned an unreadable response (HTTP ${res.status}).`
+        );
+      }
       if (!res.ok) {
-        onNotice('err', data.error || 'Could not save membership settings.');
+        onNotice('err', data.error || `Could not save membership settings (HTTP ${res.status}).`);
         return;
+      }
+      if (!data.membership) {
+        throw new Error('The server did not return the saved membership configuration.');
       }
       setDraft(data.membership);
       onNotice('ok', 'Premium Membership configuration saved and published.');
       await onRefresh();
-    } catch {
-      onNotice('err', 'Network error saving membership configuration.');
+    } catch (error) {
+      onNotice(
+        'err',
+        error instanceof Error ? error.message : 'Unable to reach the membership save endpoint.'
+      );
     } finally {
       setSaving(false);
     }
