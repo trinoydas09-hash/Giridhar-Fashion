@@ -53,8 +53,9 @@ export function AdminMembershipManager({
           // before trimming so one incomplete legacy row cannot block every save.
           benefits: (Array.isArray(draft.benefits) ? draft.benefits : [])
             .filter((b) => String(b?.title ?? '').trim() && String(b?.description ?? '').trim())
-            .map((b) => ({
+            .map((b, idx) => ({
               ...b,
+              id: String(b?.id ?? `benefit-${idx + 1}`),
               title: String(b?.title ?? '').trim(),
               description: String(b?.description ?? '').trim(),
             })),
@@ -62,14 +63,16 @@ export function AdminMembershipManager({
             .filter((s) => String(s?.title ?? '').trim() && String(s?.description ?? '').trim())
             .map((s, idx) => ({
               ...s,
+              id: String(s?.id ?? `step-${idx + 1}`),
               title: String(s?.title ?? '').trim(),
               description: String(s?.description ?? '').trim(),
               step_number: idx + 1,
             })),
           faqs: (Array.isArray(draft.faqs) ? draft.faqs : [])
             .filter((f) => String(f?.question ?? '').trim() && String(f?.answer ?? '').trim())
-            .map((f) => ({
+            .map((f, idx) => ({
               ...f,
+              id: String(f?.id ?? `faq-${idx + 1}`),
               question: String(f?.question ?? '').trim(),
               answer: String(f?.answer ?? '').trim(),
             })),
