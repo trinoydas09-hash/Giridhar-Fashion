@@ -8,6 +8,7 @@ import {
   validateMembershipCode,
 } from '@/lib/services/store-repository';
 import { generateWhatsAppCheckoutUrl, validateCustomerPhone } from '@/lib/whatsapp/checkout';
+import { checkSlidingRateLimit } from '@/lib/security/rate-limit';
 
 const orderItemSchema = z.object({
   item_type: z.enum(['product', 'surprise_box']).optional().default('product'),
@@ -31,7 +32,26 @@ const orderSchema = z.object({
   items: z.array(orderItemSchema).min(1, 'Your order must include at least one item.'),
 });
 
+function getClientIdentifier(req: NextRequest): string {
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (forwarded) {
+    return forwarded.split(',')[0]?.trim() || 'anonymous';
+  }
+  return req.headers.get('x-real-ip') || 'anonymous';
+}
+
 export async function POST(req: NextRequest) {
+  // Best-effort per-instance protection; a distributed edge/database limiter
+  // is still recommended when the deployment plan supports it.
+  const clientIp = getClientIdentifier(req);
+  const limit = checkSlidingRateLimit(`store-orders:${clientIp}`, 20, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Too many order attempts. Please wait ${limit.retryAfterSeconds} seconds and try again.` },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+    );
+  }
+
   try {
     const body = await req.json();
     const parsed = orderSchema.safeParse(body);
