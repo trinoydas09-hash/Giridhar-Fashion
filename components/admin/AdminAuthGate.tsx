@@ -199,7 +199,7 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
       const { error: verifyError } = await sb.auth.mfa.verify({
         factorId,
         challengeId: challenge.id,
-        code: verificationCode.replace(/\\s/g, ''),
+        code: verificationCode.replace(/\s/g, ''),
       });
       if (verifyError) throw verifyError;
       const { data: sessionData } = await sb.auth.getSession();
@@ -230,7 +230,7 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
       const { error: verifyError } = await sb.auth.mfa.verify({
         factorId,
         challengeId: challenge.id,
-        code: verificationCode.replace(/\\s/g, ''),
+        code: verificationCode.replace(/\s/g, ''),
       });
       if (verifyError) throw verifyError;
       const { data: sessionData } = await sb.auth.getSession();
@@ -382,7 +382,7 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
               <div className="text-xs text-[#5A5853]">Can’t scan? Enter this setup key manually:</div>
               <div className="p-3 bg-[#F5F0E7] border border-[#E4DDD0] font-mono text-xs break-all select-all">{totpSecret}</div>
               <label htmlFor="admin-totp-enroll" className="block text-xs font-semibold uppercase text-[#242424]">6-digit verification code</label>
-              <input id="admin-totp-enroll" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} className="w-full border border-[#D8CFC0] bg-[#FAF9F6] px-3.5 py-2.5 text-sm tracking-[0.3em]" />
+              <input id="admin-totp-enroll" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))} className="w-full border border-[#D8CFC0] bg-[#FAF9F6] px-3.5 py-2.5 text-sm tracking-[0.3em]" />
               <button type="button" disabled={submitting || verificationCode.length !== 6} onClick={verifyEnrollment} className="w-full py-3.5 bg-[#173D32] text-[#FAF9F6] text-xs font-bold tracking-[0.15em] uppercase disabled:opacity-60">{submitting ? 'Verifying...' : 'Verify & Enable 2FA'}</button>
               <p className="text-[11px] text-[#5A5853]">Save your authenticator app securely. If you lose access, an account owner must reset the factor through Supabase Auth.</p>
             </div>
@@ -390,7 +390,7 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
             <div className="space-y-4">
               <div className="text-sm font-semibold text-[#242424]">Two-factor verification</div>
               <p className="text-xs text-[#5A5853]">Enter the current 6-digit code from your authenticator app to continue.</p>
-              <input aria-label="Authenticator verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\\D/g, '').slice(0, 6))} className="w-full border border-[#D8CFC0] bg-[#FAF9F6] px-3.5 py-2.5 text-sm tracking-[0.3em]" />
+              <input aria-label="Authenticator verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))} className="w-full border border-[#D8CFC0] bg-[#FAF9F6] px-3.5 py-2.5 text-sm tracking-[0.3em]" />
               <button type="button" disabled={submitting || verificationCode.length !== 6} onClick={completeTotpVerification} className="w-full py-3.5 bg-[#173D32] text-[#FAF9F6] text-xs font-bold tracking-[0.15em] uppercase disabled:opacity-60">{submitting ? 'Verifying...' : 'Verify & Enter Dashboard'}</button>
               <button type="button" onClick={() => { setAuthStep('credentials'); setVerificationCode(''); setPassword(''); }} className="w-full text-xs text-[#5A5853] underline">Back to sign in</button>
             </div>
