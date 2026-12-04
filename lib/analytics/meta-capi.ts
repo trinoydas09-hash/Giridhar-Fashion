@@ -52,7 +52,7 @@ export async function sendMetaPurchaseEvent(order: OrderRecord): Promise<SendRes
             event_name: 'Purchase',
             event_time: Math.floor(Date.now() / 1000),
             event_id: eventId,
-            action_source: 'chat',
+            action_source: 'website',
             user_data: {},
             custom_data: {
               currency: 'BDT',
