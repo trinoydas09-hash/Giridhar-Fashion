@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -21,6 +21,7 @@ import {
 import { useCart } from '@/components/providers/CartProvider';
 import { evaluateCartOffers, getActiveOffersForProduct, OFFER_TYPE_LABELS } from '@/lib/offers/engine';
 import { calculateDiscountPercent, formatPrice } from '@/lib/utils/format';
+import { trackMetaPixel } from '@/lib/analytics/meta-pixel';
 import { Offer, Product, StoreSettings, StyleGuide } from '@/types/store';
 import { ProductCard } from './ProductCard';
 import { SafeImage } from './SafeImage';
@@ -54,6 +55,16 @@ export function ProductDetailView({
   const [quantity, setQuantity] = useState(1);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [addedFeedback, setAddedFeedback] = useState(false);
+
+  useEffect(() => {
+    trackMetaPixel('ViewContent', {
+      content_ids: [product.id],
+      content_type: 'product',
+      content_name: product.name,
+      value: product.price,
+      currency: 'BDT',
+    });
+  }, [product.id, product.name, product.price]);
 
   const discount = calculateDiscountPercent(product.price, product.compare_at_price);
   const eligibleOffers = useMemo(() => getActiveOffersForProduct(product, offers), [product, offers]);
