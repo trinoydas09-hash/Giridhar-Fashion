@@ -121,7 +121,11 @@ export function AdminOrdersManager({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Unable to ${verb} order.`);
-      onNotice('ok', `Order ${order.reference_code} ${action === 'accept' ? 'accepted; payment marked as received' : 'rejected'}.`);
+      if (action === 'accept' && data.metaPurchase && !data.metaPurchase.sent && !String(data.metaPurchase.skipped || '').includes('disabled')) {
+        onNotice('err', `Order confirmed, but Meta Purchase event was not sent: ${data.metaPurchase.error || data.metaPurchase.skipped || 'Unknown Meta CAPI issue.'}`);
+      } else {
+        onNotice('ok', `Order ${order.reference_code} ${action === 'accept' ? 'confirmed' : 'rejected'}.`);
+      }
       await loadOrders(false);
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Order update failed.');
@@ -152,10 +156,10 @@ export function AdminOrdersManager({
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#5A5853]">All-Time Revenue</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.revenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.accepted} accepted orders</p></div>
-          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#173D32]">Today&apos;s Revenue</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.todayRevenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.todayCount} order requests today</p></div>
-          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#173D32]">This Week&apos;s Revenue</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.weekRevenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.weekCount} order requests this week</p></div>
-          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#173D32]">This Month&apos;s Revenue</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.monthRevenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.monthCount} order requests this month</p></div>
+          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#5A5853]">Confirmed Order Value</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.revenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.accepted} accepted orders</p></div>
+          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#173D32]">Today&apos;s Confirmed Value</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.todayRevenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.todayCount} order requests today</p></div>
+          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#173D32]">This Week&apos;s Confirmed Value</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.weekRevenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.weekCount} order requests this week</p></div>
+          <div className="bg-[#FAF9F6] border border-[#E4DDD0] p-4"><p className="text-[10px] uppercase tracking-wider text-[#173D32]">This Month&apos;s Confirmed Value</p><p className="font-serif text-xl mt-1 text-[#173D32]">{money(stats.monthRevenue, currencySymbol)}</p><p className="text-[10px] text-[#77736B] mt-1">{stats.monthCount} order requests this month</p></div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -192,7 +196,7 @@ export function AdminOrdersManager({
                 </div>
                 {order.status === 'pending_whatsapp' ? (
                   <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E4DDD0]">
-                    <button type="button" disabled={busyId === order.id} onClick={() => void review(order, 'accept')} className="inline-flex items-center gap-2 px-4 py-2 bg-[#173D32] text-white text-xs font-semibold uppercase tracking-wider disabled:opacity-50"><Check className="w-3.5 h-3.5" /> Accept & Confirm Payment</button>
+                    <button type="button" disabled={busyId === order.id} onClick={() => void review(order, 'accept')} className="inline-flex items-center gap-2 px-4 py-2 bg-[#173D32] text-white text-xs font-semibold uppercase tracking-wider disabled:opacity-50"><Check className="w-3.5 h-3.5" /> Accept & Confirm Order</button>
                     <button type="button" disabled={busyId === order.id} onClick={() => void review(order, 'reject')} className="inline-flex items-center gap-2 px-4 py-2 border border-red-300 text-red-700 text-xs font-semibold uppercase tracking-wider disabled:opacity-50"><XCircle className="w-3.5 h-3.5" /> Reject</button>
                     <a href={`https://wa.me/${sanitizeWhatsAppNumber(order.customer_phone)}`} target="_blank" rel="noopener noreferrer" className="px-4 py-2 border border-[#D8CFC0] text-xs font-semibold text-[#173D32]">Open WhatsApp</a>
                   </div>
@@ -204,7 +208,7 @@ export function AdminOrdersManager({
           </div>
         )}
       </div>
-      <p className="text-[11px] text-[#77736B]">Order list refreshes automatically every 30 seconds while this page is open. Accepted order totals are counted as revenue; rejected and pending requests are excluded.</p>
+      <p className="text-[11px] text-[#77736B]">Order list refreshes automatically every 30 seconds while this page is open. Confirmed order value is shown separately from payment collection; rejected and pending requests are excluded.</p>
     </div>
   );
 }

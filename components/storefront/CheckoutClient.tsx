@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -17,6 +17,7 @@ import {
 import { useCart } from '@/components/providers/CartProvider';
 import { evaluateCartOffers } from '@/lib/offers/engine';
 import { formatPrice } from '@/lib/utils/format';
+import { trackMetaPixel } from '@/lib/analytics/meta-pixel';
 import { validateCustomerPhone } from '@/lib/whatsapp/checkout';
 import { Offer, Product, StoreSettings } from '@/types/store';
 import { SafeImage } from './SafeImage';
@@ -89,6 +90,24 @@ export function CheckoutClient({
     offerEvaluation.garment_final_subtotal - vipDiscountAmount
   );
   const grandTotal = finalProductTotal + offerEvaluation.box_subtotal;
+  const checkoutEventTracked = useRef(false);
+
+  useEffect(() => {
+    if (!hydrated || checkoutItems.length === 0 || checkoutEventTracked.current) return;
+    checkoutEventTracked.current = true;
+    trackMetaPixel('InitiateCheckout', {
+      content_ids: checkoutItems.map((item) => item.product_id),
+      content_type: 'product',
+      value: grandTotal,
+      currency: 'BDT',
+      num_items: checkoutItems.reduce((sum, item) => sum + item.quantity, 0),
+      contents: checkoutItems.map((item) => ({
+        id: item.product_id,
+        quantity: item.quantity,
+        item_price: item.unit_price,
+      })),
+    });
+  }, [hydrated, checkoutItems, grandTotal]);
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
