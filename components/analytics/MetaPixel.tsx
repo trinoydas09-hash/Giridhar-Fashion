@@ -18,6 +18,7 @@ declare global {
     fbq?: (...args: unknown[]) => void;
     _fbq?: (...args: unknown[]) => void;
     __giridharMetaPixelConfig?: PixelConfig;
+    __giridharMetaPixelQueue?: Array<{ name: string; params?: Record<string, unknown> }>;
   }
 }
 
@@ -87,6 +88,11 @@ export function MetaPixel() {
       w.fbq?.('track', custom.detail.name, custom.detail.params || {});
     };
     window.addEventListener('giridhar:meta-pixel', handleCustomEvent);
+    const queuedEvents = window.__giridharMetaPixelQueue || [];
+    window.__giridharMetaPixelQueue = [];
+    queuedEvents.forEach((queued) => {
+      handleCustomEvent(new CustomEvent('giridhar:meta-pixel', { detail: queued }));
+    });
 
     if (config.track_page_view) {
       const currentPath = pathname || '/';
