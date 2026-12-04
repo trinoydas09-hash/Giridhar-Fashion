@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { evaluateCartOffers } from '@/lib/offers/engine';
+import { trackMetaPixel } from '@/lib/analytics/meta-pixel';
 import {
   BrandExperienceFeature,
   CartItem,
@@ -206,6 +207,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addItem = useCallback((product: Product, variant: ProductVariant, quantity: number) => {
     const newItem = toCartItem(product, variant, quantity);
+    trackMetaPixel('AddToCart', {
+      content_ids: [product.id],
+      content_type: 'product',
+      content_name: product.name,
+      value: newItem.unit_price * newItem.quantity,
+      currency: 'BDT',
+      contents: [{ id: product.id, quantity: newItem.quantity, item_price: newItem.unit_price }],
+    });
     setItems((prev) => {
       const existing = prev.find((i) => i.id === newItem.id);
       if (existing) {
@@ -223,6 +232,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addSurpriseBoxItem = useCallback(
     (box: SurpriseBox, size: string, stylePreference: string, quantity: number) => {
       const newItem = toSurpriseBoxCartItem(box, size, stylePreference, quantity);
+      trackMetaPixel('AddToCart', {
+        content_ids: [box.id],
+        content_type: 'product',
+        content_name: newItem.product_name,
+        value: newItem.unit_price * newItem.quantity,
+        currency: 'BDT',
+        contents: [{ id: box.id, quantity: newItem.quantity, item_price: newItem.unit_price }],
+      });
       setItems((prev) => {
         const existing = prev.find((i) => i.id === newItem.id);
         if (existing) {
