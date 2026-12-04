@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminRequest } from '@/lib/security/auth';
+import { sendMetaPurchaseEvent } from '@/lib/analytics/meta-capi';
 import { createSupabaseUserClient } from '@/lib/supabase/server';
 import { adminReviewOrder, listAdminOrders } from '@/lib/services/store-repository';
 
@@ -49,7 +50,11 @@ export async function POST(req: NextRequest) {
       adminEmail: auth.email,
       clientOverride: client ?? undefined,
     });
-    return NextResponse.json({ order }, { status: 200 });
+    let metaPurchase: { sent: boolean; skipped?: string; error?: string } | null = null;
+    if (parsed.data.action === 'accept') {
+      metaPurchase = await sendMetaPurchaseEvent(order);
+    }
+    return NextResponse.json({ order, metaPurchase }, { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to update order.';
     return NextResponse.json({ error: message }, { status: 400 });
