@@ -1896,7 +1896,7 @@ export async function adminReviewOrder(input: {
       .from('order_records')
       .update({
         status: nextStatus,
-        payment_status: input.action === 'accept' ? 'paid' : 'unpaid',
+        ...(input.action === 'reject' ? { payment_status: 'unpaid' } : {}),
         reviewed_by: input.adminEmail,
         reviewed_at: now,
       })
@@ -1917,7 +1917,7 @@ export async function adminReviewOrder(input: {
   const updated: OrderRecord = {
     ...current,
     status: nextStatus,
-    payment_status: input.action === 'accept' ? 'paid' : 'unpaid',
+    ...(input.action === 'reject' ? { payment_status: 'unpaid' } : {}),
     reviewed_by: input.adminEmail,
     reviewed_at: now,
   };
