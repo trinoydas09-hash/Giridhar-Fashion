@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  BarChart3,
   Bot,
   Check,
   ExternalLink,
@@ -39,6 +40,7 @@ import { AdminAffiliatesManager } from './AdminAffiliatesManager';
 import { AdminBrandExperienceManager } from './AdminBrandExperienceManager';
 import { AdminMembershipManager } from './AdminMembershipManager';
 import { MetaPixelSettingsPanel } from './MetaPixelSettingsPanel';
+import { AdminVisitorAnalytics } from './AdminVisitorAnalytics';
 import { AdminOffersManager } from './AdminOffersManager';
 import { AdminOrdersManager } from './AdminOrdersManager';
 import { AdminProductEditor } from './AdminProductEditor';
@@ -46,6 +48,7 @@ import { AdminUnifiedAIPanel } from './AdminUnifiedAIPanel';
 
 type AdminTab =
   | 'overview'
+  | 'analytics'
   | 'products'
   | 'categories'
   | 'homepage'
@@ -478,6 +481,7 @@ export function AdminDashboardClient() {
 
   const navItems: { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { key: 'analytics', label: 'Visitor Analytics', icon: BarChart3 },
     { key: 'products', label: 'Products & Variants', icon: Package },
     { key: 'categories', label: 'Categories', icon: FolderTree },
     { key: 'homepage', label: 'Homepage Manager', icon: LayoutTemplate },
@@ -670,6 +674,11 @@ export function AdminDashboardClient() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {/* VISITOR ANALYTICS TAB */}
+            {activeTab === 'analytics' && (
+              <AdminVisitorAnalytics token={session.token} />
             )}
 
             {/* PRODUCTS TAB */}
