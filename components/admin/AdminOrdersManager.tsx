@@ -121,7 +121,11 @@ export function AdminOrdersManager({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Unable to ${verb} order.`);
-      onNotice('ok', `Order ${order.reference_code} ${action === 'accept' ? 'confirmed' : 'rejected'}.`);
+      if (action === 'accept' && data.metaPurchase && !data.metaPurchase.sent && !String(data.metaPurchase.skipped || '').includes('disabled')) {
+        onNotice('err', `Order confirmed, but Meta Purchase event was not sent: ${data.metaPurchase.error || data.metaPurchase.skipped || 'Unknown Meta CAPI issue.'}`);
+      } else {
+        onNotice('ok', `Order ${order.reference_code} ${action === 'accept' ? 'confirmed' : 'rejected'}.`);
+      }
       await loadOrders(false);
     } catch (err) {
       onNotice('err', err instanceof Error ? err.message : 'Order update failed.');
