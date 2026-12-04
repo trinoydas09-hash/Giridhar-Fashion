@@ -13,6 +13,8 @@ const settingsSchema = z.object({
   track_add_to_cart: z.boolean(),
   track_initiate_checkout: z.boolean(),
   track_purchase: z.boolean(),
+}).refine((settings) => !settings.is_enabled || /^[0-9]{6,20}$/.test(settings.pixel_id), {
+  message: 'A valid Pixel ID is required before enabling Meta Pixel.',
 });
 
 export async function GET(req: NextRequest) {
