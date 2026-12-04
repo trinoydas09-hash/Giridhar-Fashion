@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { CartProvider } from '@/components/providers/CartProvider';
+import { MetaPixel } from '@/components/analytics/MetaPixel';
 import { GiridharAiWidget } from '@/components/storefront/GiridharAiWidget';
 import './globals.css';
 
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <CartProvider>
           {children}
           <GiridharAiWidget />
+          <MetaPixel />
         </CartProvider>
       </body>
     </html>
