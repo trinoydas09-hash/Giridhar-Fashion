@@ -38,6 +38,7 @@ import { AdminAuthGate } from './AdminAuthGate';
 import { AdminAffiliatesManager } from './AdminAffiliatesManager';
 import { AdminBrandExperienceManager } from './AdminBrandExperienceManager';
 import { AdminMembershipManager } from './AdminMembershipManager';
+import { MetaPixelSettingsPanel } from './MetaPixelSettingsPanel';
 import { AdminOffersManager } from './AdminOffersManager';
 import { AdminOrdersManager } from './AdminOrdersManager';
 import { AdminProductEditor } from './AdminProductEditor';
@@ -1442,6 +1443,10 @@ export function AdminDashboardClient() {
                   Save Store Settings
                 </button>
               </form>
+            )}
+
+            {activeTab === 'settings' && (
+              <MetaPixelSettingsPanel token={session.token} onNotice={flashNotice} />
             )}
 
             {/* OFFERS & COMBO BUILDER TAB */}
