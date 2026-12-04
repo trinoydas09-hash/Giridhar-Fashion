@@ -33,6 +33,7 @@ export function MetaPixel() {
   const pathname = usePathname();
   const [config, setConfig] = useState<PixelConfig | null>(null);
   const lastPageView = useRef('');
+  const initializedPixel = useRef('');
 
   useEffect(() => {
     let active = true;
@@ -74,7 +75,10 @@ export function MetaPixel() {
       document.head.appendChild(script);
     }
 
-    w.fbq('init', config.pixel_id);
+    if (initializedPixel.current !== config.pixel_id) {
+      w.fbq?.('init', config.pixel_id);
+      initializedPixel.current = config.pixel_id;
+    }
 
     const handleCustomEvent = (event: Event) => {
       const custom = event as CustomEvent<{ name: string; params?: Record<string, unknown> }>;
@@ -88,7 +92,7 @@ export function MetaPixel() {
       const currentPath = pathname || '/';
       if (lastPageView.current !== currentPath) {
         lastPageView.current = currentPath;
-        w.fbq('track', 'PageView');
+        w.fbq?.('track', 'PageView');
       }
     }
 
