@@ -42,6 +42,7 @@ import { AdminMembershipManager } from './AdminMembershipManager';
 import { MetaPixelSettingsPanel } from './MetaPixelSettingsPanel';
 import { AdminVisitorAnalytics } from './AdminVisitorAnalytics';
 import { AdminOffersManager } from './AdminOffersManager';
+import { AdminPopupNotificationManager } from './AdminPopupNotificationManager';
 import { AdminOrdersManager } from './AdminOrdersManager';
 import { AdminProductEditor } from './AdminProductEditor';
 import { AdminUnifiedAIPanel } from './AdminUnifiedAIPanel';
@@ -54,6 +55,7 @@ type AdminTab =
   | 'homepage'
   | 'brand_experience'
   | 'offers'
+  | 'popup'
   | 'orders'
   | 'affiliates'
   | 'promotions'
@@ -487,6 +489,7 @@ export function AdminDashboardClient() {
     { key: 'homepage', label: 'Homepage Manager', icon: LayoutTemplate },
     { key: 'brand_experience', label: 'Brand Experience', icon: Sparkles },
     { key: 'offers', label: 'Offers & Combos', icon: Tag },
+    { key: 'popup', label: 'Popup Notifications', icon: Megaphone },
     { key: 'orders', label: 'Orders & Revenue', icon: ShoppingCart },
     { key: 'affiliates', label: 'Affiliates', icon: Award },
     { key: 'promotions', label: 'Campaigns', icon: Megaphone },
@@ -1471,6 +1474,9 @@ export function AdminDashboardClient() {
                 onNotice={flashNotice}
               />
             )}
+
+            {/* POPUP NOTIFICATIONS TAB */}
+            {activeTab === 'popup' && <AdminPopupNotificationManager />}
 
             {/* ORDERS & REVENUE TAB */}
             {activeTab === 'orders' && snapshot && (
