@@ -46,6 +46,22 @@ export function createSupabaseAdminClient() {
   });
 }
 
+// Isolated credential for popup notifications. This keeps the storefront's
+// existing Supabase service-role credential untouched.
+export function createPopupSupabaseAdminClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY1;
+
+  if (!url || !serviceKey) return null;
+
+  return createClient(url, serviceKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
 
 // Create a request-scoped Supabase client that carries the already-verified
 // admin user's JWT. This allows RLS policies to authorize admin mutations
