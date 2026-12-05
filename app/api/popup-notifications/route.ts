@@ -16,7 +16,7 @@ const DEFAULTS = {
 };
 
 export async function GET() {
-  const admin = createSupabaseAdminClient();
+  const admin = createPopupSupabaseAdminClient();
   if (!admin) {
     return NextResponse.json({ config: DEFAULTS, verifiedSales: 0, purchases: [] }, {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
