@@ -4,103 +4,165 @@ import { useEffect, useMemo, useState } from 'react';
 
 type PopupConfig = {
   enabled: boolean;
-  promotionalActivity: boolean;
-  realPurchases: boolean;
-  promoEnabled: boolean;
-  visibleSeconds: number;
-  intervalSeconds: number;
-  firstHundredMode: boolean;
-  confirmedSales: number;
-  offerOne: string;
-  offerTwo: string;
+  show_promotional_activity: boolean;
+  show_real_purchases: boolean;
+  show_promotional_offer: boolean;
+  first_hundred_mode: boolean;
+  visible_seconds: number;
+  interval_seconds: number;
+  offer_one: string;
+  offer_two: string;
 };
+type PurchaseEvent = { id: string; productName: string; imageUrl: string | null; createdAt: string };
+type PopupPayload = { config: PopupConfig; verifiedSales: number; purchases: PurchaseEvent[] };
+type ActivePopup =
+  | { kind: 'purchase'; event: PurchaseEvent }
+  | { kind: 'offer' }
+  | { kind: 'activity' };
 
-const STORAGE_KEY = 'gf-popup-notifications-preview-v1';
-const DEFAULT_CONFIG: PopupConfig = {
+const DEFAULTS: PopupConfig = {
   enabled: false,
-  promotionalActivity: false,
-  realPurchases: false,
-  promoEnabled: true,
-  visibleSeconds: 8,
-  intervalSeconds: 32,
-  firstHundredMode: true,
-  confirmedSales: 0,
-  offerOne: 'Buy 1 Hoodie — ৳699',
-  offerTwo: 'Buy 2 Hoodies — ৳1,299',
+  show_promotional_activity: false,
+  show_real_purchases: false,
+  show_promotional_offer: true,
+  first_hundred_mode: true,
+  visible_seconds: 8,
+  interval_seconds: 32,
+  offer_one: 'Buy 1 Hoodie — ৳699',
+  offer_two: 'Buy 2 Hoodies — ৳1,299',
 };
 
 export function PopupNotifications() {
-  const [config, setConfig] = useState<PopupConfig>(DEFAULT_CONFIG);
-  const [visible, setVisible] = useState(false);
+  const [payload, setPayload] = useState<PopupPayload>({
+    config: DEFAULTS,
+    verifiedSales: 0,
+    purchases: [],
+  });
+  const [active, setActive] = useState<ActivePopup | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) setConfig({ ...DEFAULT_CONFIG, ...JSON.parse(saved) });
-    } catch {
-      setConfig(DEFAULT_CONFIG);
-    }
-    const sync = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY) return;
+    let mounted = true;
+    const load = async () => {
       try {
-        setConfig({ ...DEFAULT_CONFIG, ...(event.newValue ? JSON.parse(event.newValue) : {}) });
+        const response = await fetch('/api/popup-notifications', { cache: 'no-store' });
+        if (!response.ok) return;
+        const data = (await response.json()) as PopupPayload;
+        if (mounted) setPayload({
+          config: { ...DEFAULTS, ...data.config },
+          verifiedSales: Number(data.verifiedSales || 0),
+          purchases: Array.isArray(data.purchases) ? data.purchases : [],
+        });
       } catch {
-        setConfig(DEFAULT_CONFIG);
+        // Keep the storefront quiet if the notification service is unavailable.
       }
     };
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
+    void load();
+    const refresh = window.setInterval(load, 60000);
+    return () => { mounted = false; window.clearInterval(refresh); };
   }, []);
 
-  const showPromotionalActivity = config.promotionalActivity;
-  const showOffer = config.promoEnabled;
-  const canShow = config.enabled && !dismissed && (showPromotionalActivity || showOffer);
+  const config = payload.config;
+  const showActivity = config.show_promotional_activity &&
+    !(config.first_hundred_mode && payload.verifiedSales >= 100);
+  const hasContent = config.enabled && !dismissed && (
+    (config.show_real_purchases && payload.purchases.length > 0) ||
+    config.show_promotional_offer ||
+    showActivity
+  );
 
   useEffect(() => {
-    if (!canShow) {
-      setVisible(false);
+    if (!hasContent) {
+      setActive(null);
       return;
     }
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     let nextTimer: ReturnType<typeof setTimeout> | undefined;
+    let index = 0;
+    const items: ActivePopup[] = [];
+    if (config.show_real_purchases) {
+      for (const event of payload.purchases) items.push({ kind: 'purchase', event });
+    }
+    if (config.show_promotional_offer) items.push({ kind: 'offer' });
+    if (showActivity) items.push({ kind: 'activity' });
+
     const showNext = () => {
-      setVisible(true);
+      if (!items.length) return;
+      setActive(items[index % items.length]);
+      index += 1;
       hideTimer = setTimeout(() => {
-        setVisible(false);
+        setActive(null);
         const jitter = Math.floor(Math.random() * 16) - 8;
-        nextTimer = setTimeout(showNext, Math.max(25, Math.min(40, config.intervalSeconds + jitter)) * 1000);
-      }, Math.max(5, Math.min(10, config.visibleSeconds)) * 1000);
+        const interval = Math.max(25, Math.min(40, config.interval_seconds + jitter));
+        nextTimer = setTimeout(showNext, interval * 1000);
+      }, Math.max(5, Math.min(10, config.visible_seconds)) * 1000);
     };
     nextTimer = setTimeout(showNext, 5000);
     return () => {
       if (hideTimer) clearTimeout(hideTimer);
       if (nextTimer) clearTimeout(nextTimer);
     };
-  }, [canShow, config.intervalSeconds, config.visibleSeconds]);
+  }, [
+    hasContent,
+    config.show_real_purchases,
+    config.show_promotional_offer,
+    config.interval_seconds,
+    config.visible_seconds,
+    showActivity,
+    payload.purchases,
+  ]);
 
-  const message = useMemo(() => {
-    if (showOffer) return { eyebrow: 'LIMITED-TIME OFFER', title: config.offerOne, detail: config.offerTwo };
-    return { eyebrow: 'POPULAR CHOICE', title: 'Explore customer-favourite styles', detail: 'Discover the collection at GIRIDHAR FASHION.' };
-  }, [showOffer, config.offerOne, config.offerTwo]);
+  const copy = useMemo(() => {
+    if (!active) return null;
+    if (active.kind === 'purchase') {
+      return {
+        eyebrow: 'ORDER CONFIRMED',
+        title: 'A customer placed an order',
+        detail: active.event.productName,
+        image: active.event.imageUrl,
+        note: 'Shown from an admin-confirmed store order.',
+      };
+    }
+    if (active.kind === 'activity') {
+      return {
+        eyebrow: 'PROMOTIONAL ACTIVITY',
+        title: 'Discover customer-favourite styles',
+        detail: 'Explore the latest collection from GIRIDHAR FASHION.',
+        image: null,
+        note: 'Promotional message — not a customer purchase notification.',
+      };
+    }
+    return {
+      eyebrow: 'LIMITED-TIME OFFER',
+      title: config.offer_one,
+      detail: config.offer_two,
+      image: null,
+      note: 'Offer details are subject to availability.',
+    };
+  }, [active, config.offer_one, config.offer_two]);
 
-  if (!canShow) return null;
+  if (!hasContent || !copy) return null;
 
   return (
     <aside
       aria-live="polite"
-      className={`fixed bottom-4 left-4 z-[80] w-[min(340px,calc(100vw-2rem))] border border-[#D8CBB5] bg-[#FAF8F2] p-4 shadow-xl transition-all duration-500 ${visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-5 opacity-0'}`}
+      className={`fixed bottom-4 left-4 z-[80] w-[min(340px,calc(100vw-2rem))] border border-[#D8CBB5] bg-[#FAF8F2] p-4 shadow-xl transition-all duration-500 ${active ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-5 opacity-0'}`}
     >
-      <button aria-label="Close notification" onClick={() => { setVisible(false); setDismissed(true); }} className="absolute right-3 top-2 text-lg text-[#6B665D]">×</button>
-      <p className="text-[9px] font-semibold tracking-[0.2em] text-[#9A7A43]">{showPromotionalActivity ? 'PROMOTIONAL ACTIVITY' : message.eyebrow}</p>
-      <p className="mt-2 pr-5 font-serif text-lg font-semibold text-[#173D32]">{message.title}</p>
-      <p className="mt-1 text-xs text-[#625E56]">{message.detail}</p>
-      {showPromotionalActivity && <p className="mt-2 text-[10px] text-[#777066]">Promotional message — not a customer purchase notification.</p>}
+      <button
+        aria-label="Close notification"
+        onClick={() => { setActive(null); setDismissed(true); }}
+        className="absolute right-3 top-2 text-lg text-[#6B665D]"
+      >×</button>
+      <div className="flex gap-3 pr-5">
+        {copy.image && <img src={copy.image} alt="" className="h-16 w-14 shrink-0 object-cover" />}
+        <div className="min-w-0">
+          <p className="text-[9px] font-semibold tracking-[0.2em] text-[#9A7A43]">{copy.eyebrow}</p>
+          <p className="mt-2 font-serif text-base font-semibold text-[#173D32]">{copy.title}</p>
+          <p className="mt-1 text-xs text-[#625E56]">{copy.detail}</p>
+        </div>
+      </div>
+      <p className="mt-2 text-[10px] text-[#777066]">{copy.note}</p>
       <a href="/shop" className="mt-3 inline-block text-[10px] font-semibold uppercase tracking-wider text-[#173D32] underline underline-offset-4">Shop collection</a>
     </aside>
   );
 }
-
-export const popupNotificationStorageKey = STORAGE_KEY;
-export const popupNotificationDefaults = DEFAULT_CONFIG;
-export type PopupNotificationConfig = PopupConfig;
