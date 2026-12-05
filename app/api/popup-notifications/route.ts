@@ -61,6 +61,7 @@ export async function GET() {
       return [{
         id: row.id,
         productName: String(first.product_name).slice(0, 100),
+        price: Number(first.unit_price || 0),
         imageUrl: first.product_id ? imageByProduct.get(first.product_id) || null : null,
         createdAt: row.created_at,
       }];
