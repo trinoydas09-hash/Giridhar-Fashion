@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Award,
   Bot,
+  Bell,
   Check,
   ExternalLink,
   FolderTree,
@@ -38,6 +39,7 @@ import { AdminBrandExperienceManager } from './AdminBrandExperienceManager';
 import { AdminMembershipManager } from './AdminMembershipManager';
 import { AdminOffersManager } from './AdminOffersManager';
 import { AdminProductEditor } from './AdminProductEditor';
+import { AdminPopupNotificationManager } from './AdminPopupNotificationManager';
 import { AdminUnifiedAIPanel } from './AdminUnifiedAIPanel';
 
 type AdminTab =
@@ -50,7 +52,8 @@ type AdminTab =
   | 'promotions'
   | 'membership'
   | 'settings'
-  | 'assistant';
+  | 'assistant'
+  | 'popups';
 
 export function AdminDashboardClient() {
   const [session, setSession] = useState<{
@@ -445,6 +448,7 @@ export function AdminDashboardClient() {
     { key: 'membership', label: 'Membership', icon: Award },
     { key: 'settings', label: 'Store Settings', icon: SettingsIcon },
     { key: 'assistant', label: 'AI & Knowledge Base', icon: Bot },
+    { key: 'popups', label: 'Popup Notifications', icon: Bell },
   ];
 
   return (
@@ -1439,6 +1443,8 @@ export function AdminDashboardClient() {
                 onNotice={flashNotice}
               />
             )}
+
+            {activeTab === 'popups' && <AdminPopupNotificationManager />}
 
             {/* UNIFIED AI CONTROL PANEL & RAG KNOWLEDGE BASE TAB */}
             {activeTab === 'assistant' && snapshot && snapshot.ai_settings && (
