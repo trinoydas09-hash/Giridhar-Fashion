@@ -20,7 +20,7 @@ const schema = z.object({
 export async function GET(req: NextRequest) {
   const auth = await requireAdminRequest(req);
   if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  const admin = createSupabaseAdminClient();
+  const admin = createPopupSupabaseAdminClient();
   if (!admin) return NextResponse.json({ error: 'Database service is unavailable.' }, { status: 503 });
 
   const [{ data, error }, { count }] = await Promise.all([
@@ -42,7 +42,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid popup settings.' }, { status: 400 });
   }
 
-  const admin = createSupabaseAdminClient();
+  const admin = createPopupSupabaseAdminClient();
   if (!admin) return NextResponse.json({ error: 'Database service is unavailable.' }, { status: 503 });
   const { data, error } = await admin.from('popup_notification_settings')
     .upsert({ id: 'default', ...parsed.data, updated_at: new Date().toISOString() }, { onConflict: 'id' })
