@@ -69,7 +69,7 @@ export function PopupNotifications() {
       hideTimer = setTimeout(() => {
         setVisible(false);
         const jitter = Math.floor(Math.random() * 16) - 8;
-        nextTimer = setTimeout(showNext, Math.max(25, config.intervalSeconds + jitter) * 1000);
+        nextTimer = setTimeout(showNext, Math.max(25, Math.min(40, config.intervalSeconds + jitter)) * 1000);
       }, Math.max(5, Math.min(10, config.visibleSeconds)) * 1000);
     };
     nextTimer = setTimeout(showNext, 5000);
