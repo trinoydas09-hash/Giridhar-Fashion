@@ -1476,7 +1476,7 @@ export function AdminDashboardClient() {
             )}
 
             {/* POPUP NOTIFICATIONS TAB */}
-            {activeTab === 'popup' && <AdminPopupNotificationManager />}
+            {activeTab === 'popup' && <AdminPopupNotificationManager token={session.token} />}
 
             {/* ORDERS & REVENUE TAB */}
             {activeTab === 'orders' && snapshot && (
