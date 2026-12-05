@@ -13,7 +13,7 @@ type PopupConfig = {
   offer_one: string;
   offer_two: string;
 };
-type PurchaseEvent = { id: string; productName: string; imageUrl: string | null; createdAt: string };
+type PurchaseEvent = { id: string; productName: string; price: number; imageUrl: string | null; createdAt: string };
 type PopupPayload = { config: PopupConfig; verifiedSales: number; purchases: PurchaseEvent[] };
 type ActivePopup =
   | { kind: 'purchase'; event: PurchaseEvent }
@@ -118,7 +118,7 @@ export function PopupNotifications() {
       return {
         eyebrow: 'ORDER CONFIRMED',
         title: 'A customer placed an order',
-        detail: active.event.productName,
+        detail: active.event.price > 0 ? `${active.event.productName} · ৳${active.event.price.toLocaleString('en-BD')}` : active.event.productName,
         image: active.event.imageUrl,
         note: 'Shown from an admin-confirmed store order.',
       };
