@@ -23,6 +23,7 @@ import {
   Tag,
   Trash2,
   Upload,
+  BellRing,
 } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { formatPrice, slugify } from '@/lib/utils/format';
@@ -59,7 +60,8 @@ type AdminTab =
   | 'promotions'
   | 'membership'
   | 'settings'
-  | 'assistant';
+  | 'assistant'
+  | 'purchase_notifications';
 
 export function AdminDashboardClient() {
   const [session, setSession] = useState<{
@@ -479,7 +481,7 @@ export function AdminDashboardClient() {
     return p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
   });
 
-  const navItems: { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  const navItems: { key: AdminTab; label: string; icon: React.ComponentType<{ className?: string }>; href?: string }[] = [
     { key: 'overview', label: 'Overview', icon: LayoutDashboard },
     { key: 'analytics', label: 'Visitor Analytics', icon: BarChart3 },
     { key: 'products', label: 'Products & Variants', icon: Package },
@@ -490,6 +492,7 @@ export function AdminDashboardClient() {
     { key: 'orders', label: 'Orders & Revenue', icon: ShoppingCart },
     { key: 'affiliates', label: 'Affiliates', icon: Award },
     { key: 'promotions', label: 'Campaigns', icon: Megaphone },
+    { key: 'purchase_notifications', label: 'Purchase Notifications', icon: BellRing, href: '/admin/recent-purchases' },
     { key: 'membership', label: 'Membership', icon: Award },
     { key: 'settings', label: 'Store Settings', icon: SettingsIcon },
     { key: 'assistant', label: 'AI & Knowledge Base', icon: Bot },
@@ -511,17 +514,13 @@ export function AdminDashboardClient() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveTab(item.key)}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors text-left ${
-                    active
-                      ? 'bg-[#B99A61] text-[#173D32] font-semibold'
-                      : 'text-[#F5F0E7]/80 hover:bg-[#102B23] hover:text-white'
-                  }`}
-                >
+              const itemClass = `flex items-center gap-3 px-3.5 py-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors text-left ${
+                active
+                  ? 'bg-[#B99A61] text-[#173D32] font-semibold'
+                  : 'text-[#F5F0E7]/80 hover:bg-[#102B23] hover:text-white'
+              }`;
+              const itemContent = (
+                <>
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
                   {item.key === 'orders' && (snapshot?.orders || []).filter((order) => order.status === 'pending_whatsapp').length > 0 && (
@@ -529,6 +528,15 @@ export function AdminDashboardClient() {
                       {(snapshot?.orders || []).filter((order) => order.status === 'pending_whatsapp').length}
                     </span>
                   )}
+                </>
+              );
+              return item.href ? (
+                <Link key={item.key} href={item.href} className={itemClass}>
+                  {itemContent}
+                </Link>
+              ) : (
+                <button key={item.key} type="button" onClick={() => setActiveTab(item.key)} className={itemClass}>
+                  {itemContent}
                 </button>
               );
             })}
