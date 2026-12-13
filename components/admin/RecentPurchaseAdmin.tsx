@@ -16,7 +16,7 @@ export default function RecentPurchaseAdmin() {
   const [importText, setImportText] = useState('');
   const [importMessage, setImportMessage] = useState('');
   const [saved, setSaved] = useState(false);
-  useEffect(() => { try { const raw = localStorage.getItem(KEY); if (raw) setData(JSON.parse(raw)); } catch {} }, []);
+  useEffect(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const saved = JSON.parse(raw) as Settings; const known = new Set((saved.entries || []).map(e => e.id)); setData({ ...initial, ...saved, entries: [...initial.entries.filter(e => !known.has(e.id)), ...(saved.entries || [])] }); } else { setData(initial); } } catch { setData(initial); } }, []);
   const save = () => { localStorage.setItem(KEY, JSON.stringify(data)); window.dispatchEvent(new Event('storage')); setSaved(true); setTimeout(()=>setSaved(false),1800); };
   const add = () => {
     if (!name.trim() || !city.trim() || !products.trim()) return;
