@@ -3,6 +3,7 @@ import { CartProvider } from '@/components/providers/CartProvider';
 import { MetaPixel } from '@/components/analytics/MetaPixel';
 import { VisitorTracker } from '@/components/analytics/VisitorTracker';
 import { GiridharAiWidget } from '@/components/storefront/GiridharAiWidget';
+import { RecentPurchaseToast } from '@/components/storefront/RecentPurchaseToast';
 import './globals.css';
 
 const appUrl = process.env.APP_URL?.startsWith('http')
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <CartProvider>
           {children}
           <GiridharAiWidget />
+          <RecentPurchaseToast />
           <MetaPixel />
           <VisitorTracker />
         </CartProvider>
