@@ -53,6 +53,25 @@ export async function POST(req: NextRequest) {
     let metaPurchase: { sent: boolean; skipped?: string; error?: string } | null = null;
     if (parsed.data.action === 'accept') {
       metaPurchase = await sendMetaPurchaseEvent(order);
+      if (client) {
+        const addressParts = String(order.delivery_address || '').split(',').map((part) => part.trim()).filter(Boolean);
+        const city = addressParts.length > 1 ? addressParts[addressParts.length - 2] : addressParts[0] || '';
+        const products = (order.items || []).map((item) => item.product_name).filter(Boolean);
+        if (order.customer_name && city && products.length) {
+          const { error: notificationError } = await client
+            .from('gf_recent_purchase_notifications')
+            .upsert({
+              name: order.customer_name,
+              city,
+              products,
+              enabled: true,
+              confirmed: true,
+              source_order_id: order.id,
+              updated_at: new Date().toISOString(),
+            }, { onConflict: 'source_order_id' });
+          if (notificationError) console.error('[purchase-notifications] Auto-create failed:', notificationError.message);
+        }
+      }
     }
     return NextResponse.json({ order, metaPurchase }, { status: 200 });
   } catch (err) {
