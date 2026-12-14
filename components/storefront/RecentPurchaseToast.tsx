@@ -5,28 +5,32 @@ import { ShoppingBag, X } from 'lucide-react';
 
 type Entry = { id: string; name: string; city: string; products: string[]; enabled: boolean; confirmed: boolean };
 type Settings = { enabled: boolean; interval: number; duration: number; entries: Entry[] };
-const KEY = 'gf-purchase-notifications-preview-v1';
 const defaults: Settings = { enabled: false, interval: 18, duration: 8, entries: [] };
 
 export function RecentPurchaseToast() {
   const [settings, setSettings] = useState<Settings>(defaults);
   const [current, setCurrent] = useState<Entry | null>(null);
   useEffect(() => {
-    const read = () => {
-      try { const raw = localStorage.getItem(KEY); if (raw) setSettings(JSON.parse(raw)); } catch {}
+    let active = true;
+    const read = async () => {
+      try {
+        const response = await fetch('/api/public/purchase-notifications', { cache: 'no-store' });
+        if (!response.ok) return;
+        const next = await response.json() as Settings;
+        if (active) setSettings(next);
+      } catch { /* Keep the storefront available if notifications are temporarily offline. */ }
     };
-    read();
-    window.addEventListener('storage', read);
-    const refresh = window.setInterval(read, 2500);
-    return () => { window.removeEventListener('storage', read); window.clearInterval(refresh); };
+    void read();
+    const refresh = window.setInterval(read, 15000);
+    return () => { active = false; window.clearInterval(refresh); };
   }, []);
   useEffect(() => {
-    const eligible = settings.entries.filter((e) => e.enabled && e.confirmed && e.name.trim() && e.products.length);
+    const eligible = settings.entries.filter((entry) => entry.enabled && entry.confirmed && entry.name.trim() && entry.products.length);
     if (!settings.enabled || !eligible.length) { setCurrent(null); return; }
     let lastId = '';
     let hide: ReturnType<typeof setTimeout> | undefined;
     const show = () => {
-      const pool = eligible.filter((e) => e.id !== lastId);
+      const pool = eligible.filter((entry) => entry.id !== lastId);
       const entry = (pool.length ? pool : eligible)[Math.floor(Math.random() * (pool.length || eligible.length))];
       lastId = entry.id;
       setCurrent(entry);
