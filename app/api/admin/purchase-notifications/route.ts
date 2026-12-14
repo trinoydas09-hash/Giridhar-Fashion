@@ -20,7 +20,7 @@ const settingsSchema = z.object({
 async function getClient(req: NextRequest) {
   const auth = await requireAdminRequest(req);
   if (!auth.authorized) return { response: NextResponse.json({ error: auth.error }, { status: auth.status }) };
-  const bearer = req.headers.get('authorization')?.replace(/^Bearer\\s+/i, '').trim();
+  const bearer = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
   const client = bearer ? createSupabaseUserClient(bearer) : null;
   if (!client) return { response: NextResponse.json({ error: 'Authenticated database session required.' }, { status: 401 }) };
   return { client };
