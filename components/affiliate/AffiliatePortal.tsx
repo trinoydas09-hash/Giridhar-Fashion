@@ -56,8 +56,17 @@ export function AffiliatePortal({ view }: { view: View }) {
         if (error) throw error;
         const accessToken = result.session?.access_token;
         if (!accessToken) {
-          setNotice('Application received as pending. Please verify your email, then sign in to check your application status.');
+          setNotice('Account created. Please check your inbox (and spam folder) to verify your email. After verification, sign in to submit and view your affiliate application.');
           return;
+        }
+        const application = await fetch('/api/affiliate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+          body: JSON.stringify({ full_name: name, whatsapp_number: phone }),
+        });
+        const applicationResult = await application.json().catch(() => ({}));
+        if (!application.ok && application.status !== 409) {
+          throw new Error(applicationResult.error || 'Your account was created, but the affiliate application could not be saved. Please sign in and try again.');
         }
         window.location.href = '/affiliates/dashboard';
       } else {
@@ -70,11 +79,15 @@ export function AffiliatePortal({ view }: { view: View }) {
           const meta = result.user.user_metadata || {};
           if (meta.full_name && meta.whatsapp_number) {
             const apply = await fetch('/api/affiliate', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken }, body: JSON.stringify({ full_name: meta.full_name, whatsapp_number: meta.whatsapp_number }) });
-            const applied = await apply.json(); if (!apply.ok) throw new Error(applied.error || 'Could not submit affiliate application.');
+            const applied = await apply.json().catch(() => ({}));
+            if (!apply.ok && apply.status !== 409) throw new Error(applied.error || 'Could not submit affiliate application.');
           } else {
             window.location.href = '/affiliates/signup';
             return;
           }
+        } else if (!check.ok) {
+          const checkResult = await check.json().catch(() => ({}));
+          throw new Error(checkResult.error || 'Could not verify your affiliate account. Please try again.');
         }
         window.location.href = '/affiliates/dashboard';
       }
