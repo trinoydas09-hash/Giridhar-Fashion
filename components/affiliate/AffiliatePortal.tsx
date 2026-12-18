@@ -52,7 +52,7 @@ export function AffiliatePortal({ view }: { view: View }) {
     setBusy(true); setNotice('');
     try {
       if (view === 'signup') {
-        const { data: result, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name, whatsapp_number: phone } } });
+        const { data: result, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name, whatsapp_number: phone }, emailRedirectTo: 'https://giridharfashion.store/affiliates/login' } });
         if (error) throw error;
         const accessToken = result.session?.access_token;
         if (!accessToken) {
