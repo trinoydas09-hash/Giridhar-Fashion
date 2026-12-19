@@ -9,6 +9,7 @@ type Account = {
   email: string;
   whatsapp_number: string;
   status: string;
+  deleted_at?: string | null;
 };
 type AffiliateLink = { affiliate_user_id: string };
 type Click = { affiliate_user_id: string };
@@ -49,13 +50,14 @@ export function AdminAffiliatesManager({ token, onNotice }: Props) {
   const [data, setData] = useState<AdminAffiliateData | null>(null);
   const [rate, setRate] = useState('10');
   const [busy, setBusy] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const onNoticeRef = useRef(onNotice);
 
   useEffect(() => { onNoticeRef.current = onNotice; }, [onNotice]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (archived = showArchived) => {
     try {
-      const res = await fetch('/api/admin/affiliates', {
+      const res = await fetch('/api/admin/affiliates' + (archived ? '?archived=1' : ''), {
         headers: { Authorization: 'Bearer ' + token },
         cache: 'no-store',
       });
@@ -67,7 +69,7 @@ export function AdminAffiliatesManager({ token, onNotice }: Props) {
     } catch (e) {
       onNoticeRef.current('err', e instanceof Error ? e.message : 'Unable to load affiliates.');
     }
-  }, [token]);
+  }, [token, showArchived]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -127,16 +129,36 @@ export function AdminAffiliatesManager({ token, onNotice }: Props) {
       </section>
 
       <section className="border bg-white p-5 space-y-4">
-        <div><h2 className="font-serif text-2xl">Affiliate Accounts</h2><p className="text-xs text-[#666]">{data.accounts.length} registered accounts</p></div>
-        {data.accounts.length === 0 ? <p className="text-sm text-[#777]">No affiliate applications yet.</p> : data.accounts.map((a) => (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-2xl">Affiliate Accounts</h2>
+            <p className="text-xs text-[#666]">{data.accounts.length} {showArchived ? 'archived accounts' : 'registered accounts'}</p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              const next = !showArchived;
+              setShowArchived(next);
+              void load(next);
+            }}
+            className="border border-[#D8CFC0] px-4 py-2 text-xs font-medium text-[#173D32] disabled:opacity-50"
+          >
+            {showArchived ? '← Back to All Active Accounts' : 'View Archived Accounts'}
+          </button>
+        </div>
+        {data.accounts.length === 0 ? (
+          <p className="text-sm text-[#777]">{showArchived ? 'No archived affiliate accounts.' : 'No affiliate applications yet.'}</p>
+        ) : data.accounts.map((a) => (
           <article key={a.user_id} className="border p-4 space-y-3">
             <div className="flex flex-wrap justify-between gap-3">
               <div>
                 <p className="font-semibold text-sm">{a.full_name}</p>
                 <p className="text-xs text-[#666]">{a.email} · {a.whatsapp_number}</p>
                 <p className="text-[11px] text-[#777] mt-1">ID: {a.affiliate_code} · {clickCount(a.user_id)} clicks</p>
+                {a.deleted_at && <p className="text-[11px] text-[#8A5B20] mt-1">Archived: {new Date(a.deleted_at).toLocaleString('en-BD')}</p>}
               </div>
-              <span className="text-xs uppercase font-semibold">{a.status}</span>
+              <span className="text-xs uppercase font-semibold">{showArchived ? 'ARCHIVED' : a.status}</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
               <p>Earned: ৳{commissionSum(a.user_id, 'approved').toLocaleString('en-BD')}</p>
@@ -145,9 +167,32 @@ export function AdminAffiliatesManager({ token, onNotice }: Props) {
               <p>Links: {data.links.filter((x) => x.affiliate_user_id === a.user_id).length}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              {a.status !== 'active' && <button disabled={busy} onClick={() => void action({ action: 'account_status', userId: a.user_id, status: 'active' }, 'Affiliate approved.')} className="bg-[#173D32] text-white px-3 py-2 text-[10px] uppercase">Approve</button>}
-              {a.status !== 'suspended' && <button disabled={busy} onClick={() => void action({ action: 'account_status', userId: a.user_id, status: 'suspended' }, 'Affiliate suspended.')} className="border px-3 py-2 text-[10px] uppercase">Suspend</button>}
-              {a.status !== 'rejected' && <button disabled={busy} onClick={() => void action({ action: 'account_status', userId: a.user_id, status: 'rejected' }, 'Affiliate application rejected.')} className="border border-red-200 text-red-700 px-3 py-2 text-[10px] uppercase">Reject</button>}
+              {showArchived ? (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm('Restore this affiliate account to the active accounts list?')) {
+                      void action({ action: 'restore_account', userId: a.user_id }, 'Affiliate account restored.');
+                    }
+                  }}
+                  className="bg-[#173D32] text-white px-3 py-2 text-[10px] uppercase disabled:opacity-50"
+                >Restore Account</button>
+              ) : (
+                <>
+                  {a.status !== 'active' && <button disabled={busy} onClick={() => void action({ action: 'account_status', userId: a.user_id, status: 'active' }, 'Affiliate approved.')} className="bg-[#173D32] text-white px-3 py-2 text-[10px] uppercase">Approve</button>}
+                  {a.status !== 'suspended' && <button disabled={busy} onClick={() => void action({ action: 'account_status', userId: a.user_id, status: 'suspended' }, 'Affiliate suspended.')} className="border px-3 py-2 text-[10px] uppercase">Suspend</button>}
+                  {a.status !== 'rejected' && <button disabled={busy} onClick={() => void action({ action: 'account_status', userId: a.user_id, status: 'rejected' }, 'Affiliate application rejected.')} className="border border-red-200 text-red-700 px-3 py-2 text-[10px] uppercase">Reject</button>}
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm('Archive this affiliate account? It will disappear from the main list, but its links, orders, commissions and payout history will be preserved. You can restore it later from Archived Accounts.')) {
+                        void action({ action: 'archive_account', userId: a.user_id }, 'Affiliate account moved to Archived Accounts.');
+                      }
+                    }}
+                    className="border border-red-200 text-red-700 px-3 py-2 text-[10px] uppercase disabled:opacity-50"
+                  >Delete / Archive</button>
+                </>
+              )}
             </div>
           </article>
         ))}
@@ -172,7 +217,7 @@ export function AdminAffiliatesManager({ token, onNotice }: Props) {
             <div>
               <p className="text-sm font-semibold">{account?.full_name || 'Affiliate'} · ৳{Number(p.amount).toLocaleString('en-BD')}</p>
               <p className="text-xs text-[#666]">{account?.whatsapp_number} · {new Date(p.requested_at).toLocaleString('en-BD')} · {p.status}</p>
-              {account?.whatsapp_number && <a className="inline-block text-xs text-[#173D32] underline mt-1" href={`https://wa.me/${String(account.whatsapp_number).replace(/\D/g, '')}`} target="_blank" rel="noreferrer">Contact Affiliate on WhatsApp</a>}
+              {account?.whatsapp_number && <a className="inline-block text-xs text-[#173D32] underline mt-1" href={`https://wa.me/${String(account.whatsapp_number).replace(/\\D/g, '')}`} target="_blank" rel="noreferrer">Contact Affiliate on WhatsApp</a>}
             </div>
             <div className="flex flex-wrap gap-2">
               {p.status === 'pending' && <button disabled={busy} onClick={() => void action({ action: 'payout_status', payoutId: p.id, status: 'processing' }, 'Payout marked processing.')} className="border px-3 py-2 text-[10px] uppercase">Processing</button>}
