@@ -57,13 +57,17 @@ export async function POST(req: NextRequest) {
     const { error } = await client.from('affiliate_accounts').update({ status: action.status, updated_at: new Date().toISOString() }).eq('user_id', action.userId).is('deleted_at', null);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   } else if (action.action === 'archive_account') {
-    const { data, error } = await client.from('affiliate_accounts').update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('user_id', action.userId).is('deleted_at', null).select('user_id').maybeSingle();
+    const { data: account, error: lookupError } = await client.from('affiliate_accounts').select('status').eq('user_id', action.userId).is('deleted_at', null).maybeSingle();
+    if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 400 });
+    if (!account) return NextResponse.json({ error: 'Affiliate account is already archived or does not exist.' }, { status: 409 });
+    const { error } = await client.from('affiliate_accounts').update({ archived_status: account.status, status: 'suspended', deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('user_id', action.userId).is('deleted_at', null);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    if (!data) return NextResponse.json({ error: 'Affiliate account is already archived or does not exist.' }, { status: 409 });
   } else if (action.action === 'restore_account') {
-    const { data, error } = await client.from('affiliate_accounts').update({ deleted_at: null, updated_at: new Date().toISOString() }).eq('user_id', action.userId).not('deleted_at', 'is', null).select('user_id').maybeSingle();
+    const { data: account, error: lookupError } = await client.from('affiliate_accounts').select('archived_status').eq('user_id', action.userId).not('deleted_at', 'is', null).maybeSingle();
+    if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 400 });
+    if (!account) return NextResponse.json({ error: 'Archived affiliate account was not found.' }, { status: 404 });
+    const { error } = await client.from('affiliate_accounts').update({ status: account.archived_status || 'rejected', archived_status: null, deleted_at: null, updated_at: new Date().toISOString() }).eq('user_id', action.userId).not('deleted_at', 'is', null);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    if (!data) return NextResponse.json({ error: 'Archived affiliate account was not found.' }, { status: 404 });
   } else if (action.action === 'global_rate') {
     const { error } = await client.from('affiliate_settings').upsert({ id: 'global', global_commission_rate: action.rate, updated_at: new Date().toISOString(), updated_by: auth.email });
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
