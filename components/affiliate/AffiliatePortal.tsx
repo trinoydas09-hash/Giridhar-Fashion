@@ -54,6 +54,9 @@ export function AffiliatePortal({ view }: { view: View }) {
     // place responsible for exchanging recovery codes.
     const params = new URLSearchParams(window.location.search);
     const recoveryCode = params.get('code');
+    if (params.get('recovery_error') === '1') {
+      setNotice('This password reset link could not be verified or has expired. Please request a new one.');
+    }
     if (params.get('recovery') === '1' && recoveryCode) {
       if (processedRecoveryCode.current === recoveryCode) return () => subscription.unsubscribe();
       processedRecoveryCode.current = recoveryCode;
@@ -153,7 +156,7 @@ export function AffiliatePortal({ view }: { view: View }) {
         // Always return to the canonical production recovery screen. Preview
         // URLs may not be in Supabase's redirect allowlist and can fall back
         // to the project Site URL (often the storefront homepage).
-        redirectTo: 'https://giridharfashion.store/affiliates/login?recovery=1',
+        redirectTo: 'https://giridharfashion.store/auth/callback',
       });
       if (error) throw error;
       setNotice('If an affiliate account exists for this email, a password reset link has been sent. Please check your inbox and spam folder.');
