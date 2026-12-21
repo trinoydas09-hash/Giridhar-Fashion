@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -18,6 +18,9 @@ export function AffiliatePortal({ view }: { view: View }) {
   const supabase = createSupabaseBrowserClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [forgotPassword, setForgotPassword] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [token, setToken] = useState('');
@@ -28,6 +31,7 @@ export function AffiliatePortal({ view }: { view: View }) {
   const [payoutWhatsAppUrl, setPayoutWhatsAppUrl] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const processedRecoveryCode = useRef<string | null>(null);
 
   const loadDashboard = useCallback(async (accessToken: string) => {
     const res = await fetch('/api/affiliate', { headers: { Authorization: 'Bearer ' + accessToken }, cache: 'no-store' });
@@ -35,6 +39,54 @@ export function AffiliatePortal({ view }: { view: View }) {
     if (!res.ok) throw new Error(json.error || 'Unable to load your affiliate account.');
     setData(json);
   }, []);
+
+  useEffect(() => {
+    if (view !== 'login' || !supabase) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true);
+        setForgotPassword(false);
+        setNotice('Set a new password for your affiliate account.');
+      }
+    });
+    // Exchange the one-time PKCE code before checking for a session.
+    // URL detection is disabled in the browser client so this is the single
+    // place responsible for exchanging recovery codes.
+    const params = new URLSearchParams(window.location.search);
+    const recoveryCode = params.get('code');
+    if (params.get('recovery_error') === '1') {
+      setNotice('This password reset link could not be verified or has expired. Please request a new one.');
+    }
+    if (params.get('recovery') === '1' && recoveryCode) {
+      if (processedRecoveryCode.current === recoveryCode) return () => subscription.unsubscribe();
+      processedRecoveryCode.current = recoveryCode;
+      supabase.auth.exchangeCodeForSession(recoveryCode).then(({ error }) => {
+        if (error) {
+          setNotice('This password reset link is invalid or has expired. Please request a new one.');
+          return;
+        }
+        setRecoveryMode(true);
+        setForgotPassword(false);
+        setNotice('Set a new password for your affiliate account.');
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('code');
+        window.history.replaceState({}, '', cleanUrl.toString());
+      }).catch(() => {
+        setNotice('Unable to verify this password reset link. Please request a new one.');
+      });
+    } else if (params.get('recovery') === '1') {
+      supabase.auth.getSession().then(({ data: sessionData }) => {
+        if (sessionData.session) {
+          setRecoveryMode(true);
+          setForgotPassword(false);
+          setNotice('Set a new password for your affiliate account.');
+        } else {
+          setNotice('This password reset link is invalid or has expired. Please request a new one.');
+        }
+      });
+    }
+    return () => subscription.unsubscribe();
+  }, [view, supabase]);
 
   useEffect(() => {
     if (view !== 'dashboard' || !supabase) return;
@@ -95,6 +147,48 @@ export function AffiliatePortal({ view }: { view: View }) {
     finally { setBusy(false); }
   };
 
+  const requestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) { setNotice('Authentication is not configured. Please contact the store admin.'); return; }
+    setBusy(true); setNotice('');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        // Always return to the canonical production recovery screen. Preview
+        // URLs may not be in Supabase's redirect allowlist and can fall back
+        // to the project Site URL (often the storefront homepage).
+        redirectTo: 'https://giridharfashion.store/auth/callback',
+      });
+      if (error) throw error;
+      setNotice('If an affiliate account exists for this email, a password reset link has been sent. Please check your inbox and spam folder.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Unable to send the reset email. Please try again later.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) { setNotice('Authentication is not configured. Please contact the store admin.'); return; }
+    if (password.length < 8) { setNotice('Please use at least 8 characters for your new password.'); return; }
+    if (password !== confirmPassword) { setNotice('The passwords do not match.'); return; }
+    setBusy(true); setNotice('');
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      await supabase.auth.signOut();
+      setRecoveryMode(false);
+      setForgotPassword(false);
+      setPassword('');
+      setConfirmPassword('');
+      setNotice('Your password has been updated. You can now sign in with your new password.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Unable to update your password. Please request a new reset link.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const createLink = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setNotice('');
     try {
@@ -125,12 +219,30 @@ export function AffiliatePortal({ view }: { view: View }) {
       <section className="mx-auto max-w-md border border-[#E4DDD0] bg-white p-7 sm:p-9 space-y-6">
         <p className="text-[11px] tracking-[.2em] uppercase text-[#B99A61]">GIRIDHAR FASHION · Affiliate Programme</p>
         <h1 className="font-serif text-3xl text-[#173D32]">{view === 'signup' ? 'Join as an Affiliate' : 'Affiliate Login'}</h1>
-        <form onSubmit={submitAuth} className="space-y-4">
-          {view === 'signup' && <><label className="block text-xs">Full name<input required value={name} onChange={e=>setName(e.target.value)} className="mt-1 w-full border p-3" /></label><label className="block text-xs">WhatsApp number<input required value={phone} onChange={e=>setPhone(e.target.value)} className="mt-1 w-full border p-3" /></label></>}
-          <label className="block text-xs">Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full border p-3" /></label>
-          <label className="block text-xs">Password<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full border p-3" /></label>
-          <button disabled={busy} className="w-full bg-[#173D32] text-white py-3 text-xs uppercase tracking-wider disabled:opacity-50">{busy ? 'Please wait…' : view === 'signup' ? 'Create Affiliate Account' : 'Sign In'}</button>
-        </form>
+        {recoveryMode ? (
+          <form onSubmit={saveNewPassword} className="space-y-4">
+            <label className="block text-xs">New password<input type="password" minLength={8} autoComplete="new-password" required value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full border p-3" /></label>
+            <label className="block text-xs">Confirm new password<input type="password" minLength={8} autoComplete="new-password" required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="mt-1 w-full border p-3" /></label>
+            <button disabled={busy} className="w-full bg-[#173D32] text-white py-3 text-xs uppercase tracking-wider disabled:opacity-50">{busy ? 'Updating…' : 'Update Password'}</button>
+          </form>
+        ) : forgotPassword ? (
+          <form onSubmit={requestPasswordReset} className="space-y-4">
+            <p className="text-sm text-[#5A5853]">Enter the email address linked to your affiliate account. We’ll send a secure password reset link if an account exists.</p>
+            <label className="block text-xs">Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full border p-3" /></label>
+            <button disabled={busy} className="w-full bg-[#173D32] text-white py-3 text-xs uppercase tracking-wider disabled:opacity-50">{busy ? 'Sending…' : 'Send Reset Link'}</button>
+            <button type="button" onClick={()=>{setForgotPassword(false);setNotice('');}} className="w-full border border-[#D8D1C5] py-3 text-xs text-[#173D32]">Back to Login</button>
+          </form>
+        ) : (
+          <form onSubmit={submitAuth} className="space-y-4">
+            {view === 'signup' && <><label className="block text-xs">Full name<input required value={name} onChange={e=>setName(e.target.value)} className="mt-1 w-full border p-3" /></label><label className="block text-xs">WhatsApp number<input required value={phone} onChange={e=>setPhone(e.target.value)} className="mt-1 w-full border p-3" /></label></>}
+            <label className="block text-xs">Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full border p-3" /></label>
+            <div>
+              <label className="block text-xs">Password<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full border p-3" /></label>
+              {view === 'login' && <div className="mt-2 text-right"><button type="button" onClick={()=>{setForgotPassword(true);setNotice('');}} className="text-xs text-[#173D32] underline underline-offset-4">Forgot Password?</button></div>}
+            </div>
+            <button disabled={busy} className="w-full bg-[#173D32] text-white py-3 text-xs uppercase tracking-wider disabled:opacity-50">{busy ? 'Please wait…' : view === 'signup' ? 'Create Affiliate Account' : 'Sign In'}</button>
+          </form>
+        )}
         {notice && <p role="status" className="text-xs text-[#8A5B20]">{notice}</p>}
         <p className="text-xs text-[#5A5853]">{view === 'signup' ? 'Already registered?' : 'New to the programme?'} <Link className="underline text-[#173D32]" href={view === 'signup' ? '/affiliates/login' : '/affiliates/signup'}>{view === 'signup' ? 'Login' : 'Create an account'}</Link></p>
       </section>
