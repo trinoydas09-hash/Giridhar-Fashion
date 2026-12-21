@@ -48,6 +48,19 @@ export function AffiliatePortal({ view }: { view: View }) {
         setNotice('Set a new password for your affiliate account.');
       }
     });
+    // The PKCE callback may finish before the listener mounts, so also
+    // check the session when arriving with the explicit recovery marker.
+    if (new URLSearchParams(window.location.search).get('recovery') === '1') {
+      supabase.auth.getSession().then(({ data: sessionData }) => {
+        if (sessionData.session) {
+          setRecoveryMode(true);
+          setForgotPassword(false);
+          setNotice('Set a new password for your affiliate account.');
+        } else {
+          setNotice('This password reset link is invalid or has expired. Please request a new one.');
+        }
+      });
+    }
     return () => subscription.unsubscribe();
   }, [view, supabase]);
 
