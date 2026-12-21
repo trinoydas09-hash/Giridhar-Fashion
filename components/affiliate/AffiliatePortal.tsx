@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -31,6 +31,7 @@ export function AffiliatePortal({ view }: { view: View }) {
   const [payoutWhatsAppUrl, setPayoutWhatsAppUrl] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const processedRecoveryCode = useRef<string | null>(null);
 
   const loadDashboard = useCallback(async (accessToken: string) => {
     const res = await fetch('/api/affiliate', { headers: { Authorization: 'Bearer ' + accessToken }, cache: 'no-store' });
@@ -48,9 +49,29 @@ export function AffiliatePortal({ view }: { view: View }) {
         setNotice('Set a new password for your affiliate account.');
       }
     });
-    // The PKCE callback may finish before the listener mounts, so also
-    // check the session when arriving with the explicit recovery marker.
-    if (new URLSearchParams(window.location.search).get('recovery') === '1') {
+    // Exchange the one-time PKCE code before checking for a session.
+    // URL detection is disabled in the browser client so this is the single
+    // place responsible for exchanging recovery codes.
+    const params = new URLSearchParams(window.location.search);
+    const recoveryCode = params.get('code');
+    if (params.get('recovery') === '1' && recoveryCode) {
+      if (processedRecoveryCode.current === recoveryCode) return () => subscription.unsubscribe();
+      processedRecoveryCode.current = recoveryCode;
+      supabase.auth.exchangeCodeForSession(recoveryCode).then(({ error }) => {
+        if (error) {
+          setNotice('This password reset link is invalid or has expired. Please request a new one.');
+          return;
+        }
+        setRecoveryMode(true);
+        setForgotPassword(false);
+        setNotice('Set a new password for your affiliate account.');
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('code');
+        window.history.replaceState({}, '', cleanUrl.toString());
+      }).catch(() => {
+        setNotice('Unable to verify this password reset link. Please request a new one.');
+      });
+    } else if (params.get('recovery') === '1') {
       supabase.auth.getSession().then(({ data: sessionData }) => {
         if (sessionData.session) {
           setRecoveryMode(true);
