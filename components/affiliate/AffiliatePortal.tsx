@@ -129,7 +129,10 @@ export function AffiliatePortal({ view }: { view: View }) {
     setBusy(true); setNotice('');
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/affiliates/login?recovery=1`,
+        // Always return to the canonical production recovery screen. Preview
+        // URLs may not be in Supabase's redirect allowlist and can fall back
+        // to the project Site URL (often the storefront homepage).
+        redirectTo: 'https://giridharfashion.store/affiliates/login?recovery=1',
       });
       if (error) throw error;
       setNotice('If an affiliate account exists for this email, a password reset link has been sent. Please check your inbox and spam folder.');
