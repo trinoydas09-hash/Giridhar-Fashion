@@ -10,5 +10,5 @@ export function createSupabaseBrowserClient() {
     return null;
   }
 
-  return createBrowserClient(url, anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: false } });
+  return createBrowserClient(url, anonKey);
 }
