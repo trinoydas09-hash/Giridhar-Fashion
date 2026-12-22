@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const bearer = req.headers.get('authorization')?.replace(/^Bearer\\s+/i, '').trim();
+    const bearer = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
     const userClient = bearer ? createSupabaseUserClient(bearer) : null;
 
     // The request has already passed the admin and MFA checks above. Prefer the
