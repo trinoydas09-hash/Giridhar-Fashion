@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminRequest } from '@/lib/security/auth';
 import { getAdminStoreSnapshot } from '@/lib/services/store-repository';
-import { createSupabaseAdminClient, createSupabaseUserClient } from '@/lib/supabase/server';
+import { createSupabaseAdminClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,9 +12,6 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const bearer = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
-    const userClient = bearer ? createSupabaseUserClient(bearer) : null;
-
     // The request has already passed the admin and MFA checks above. Prefer the
     // service-role client for the admin snapshot so RLS read policies cannot
     // silently hide product_images or product_variants from the editor.
