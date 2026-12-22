@@ -222,7 +222,7 @@ async function loadSupabaseSnapshot(
       { data: categories },
       { data: products },
       { data: images },
-      { data: variants },
+      { data: variants, error: variantsError },
       { data: banners },
       { data: sections },
       { data: promotions },
@@ -237,6 +237,12 @@ async function loadSupabaseSnapshot(
       client.from('promotions').select('*').order('created_at', { ascending: false }),
       client.from('store_settings').select('*').limit(1),
     ]);
+
+    // Variant rows are required for a correct admin product editor. Never silently
+    // treat a failed variant read as an empty list (the editor would show seed data).
+    if (variantsError) {
+      throw new Error(`Unable to load product variants: ${variantsError.message}`);
+    }
 
     // Optional tables from migration 004 / 005 / 006 with graceful seed fallback if not yet applied
     let offers: Offer[] = INITIAL_STORE_SNAPSHOT.offers;
