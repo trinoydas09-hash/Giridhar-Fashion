@@ -565,8 +565,6 @@ export async function upsertProduct(
     }).select().single();
     if (prodErr || !productRow) throw new Error(prodErr?.message || 'Product could not be saved.');
 
-    const { error: imageDeleteErr } = await admin.from('product_images').delete().eq('product_id', productId);
-    if (imageDeleteErr) throw new Error(imageDeleteErr.message);
     const imageRows = input.images.map((img, i) => ({
       id: !img.id || img.id.startsWith('img-new') ? `img-${crypto.randomUUID().slice(0, 8)}` : img.id,
       product_id: productId,
@@ -576,13 +574,28 @@ export async function upsertProduct(
       display_order: i + 1,
       is_primary: i === 0 ? true : img.is_primary,
     }));
+    // Write the replacement images first. Only remove old rows after every
+    // submitted row has been accepted, so a failed save cannot blank the gallery.
     if (imageRows.length > 0) {
-      const { error: imgErr } = await admin.from('product_images').insert(imageRows);
+      const { error: imgErr } = await admin.from('product_images').upsert(imageRows, { onConflict: 'id' });
       if (imgErr) throw new Error(imgErr.message);
     }
+    const { data: savedImageRows, error: imageReadErr } = await admin
+      .from('product_images')
+      .select('id')
+      .eq('product_id', productId);
+    if (imageReadErr) throw new Error(imageReadErr.message);
+    const keptImageIds = new Set(imageRows.map((row) => row.id));
+    const staleImageIds = (savedImageRows || []).map((row) => row.id).filter((id) => !keptImageIds.has(id));
+    if (staleImageIds.length > 0) {
+      const { error: imageDeleteErr } = await admin
+        .from('product_images')
+        .delete()
+        .eq('product_id', productId)
+        .in('id', staleImageIds);
+      if (imageDeleteErr) throw new Error(imageDeleteErr.message);
+    }
 
-    const { error: variantDeleteErr } = await admin.from('product_variants').delete().eq('product_id', productId);
-    if (variantDeleteErr) throw new Error(variantDeleteErr.message);
     const variantRows = input.variants.map((v) => ({
       id: !v.id || v.id.startsWith('var-new') ? `var-${crypto.randomUUID().slice(0, 8)}` : v.id,
       product_id: productId,
@@ -593,9 +606,26 @@ export async function upsertProduct(
       stock_status: v.stock_status,
       stock_quantity: v.stock_quantity,
     }));
+    // Upsert variants before pruning removed rows. If validation or a unique
+    // colour/size constraint fails, the previous variants remain available.
     if (variantRows.length > 0) {
-      const { error: varErr } = await admin.from('product_variants').insert(variantRows);
+      const { error: varErr } = await admin.from('product_variants').upsert(variantRows, { onConflict: 'id' });
       if (varErr) throw new Error(varErr.message);
+    }
+    const { data: savedVariantRows, error: variantReadErr } = await admin
+      .from('product_variants')
+      .select('id')
+      .eq('product_id', productId);
+    if (variantReadErr) throw new Error(variantReadErr.message);
+    const keptVariantIds = new Set(variantRows.map((row) => row.id));
+    const staleVariantIds = (savedVariantRows || []).map((row) => row.id).filter((id) => !keptVariantIds.has(id));
+    if (staleVariantIds.length > 0) {
+      const { error: variantDeleteErr } = await admin
+        .from('product_variants')
+        .delete()
+        .eq('product_id', productId)
+        .in('id', staleVariantIds);
+      if (variantDeleteErr) throw new Error(variantDeleteErr.message);
     }
 
     return {
