@@ -120,9 +120,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const bearer = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
-    const userClient = bearer ? createSupabaseUserClient(bearer) : null;
-    await deleteProduct(id, userClient ?? undefined);
+    await deleteProduct(id, createSupabaseAdminClient() ?? undefined);
     return NextResponse.json({ ok: true }, { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to delete product.';
