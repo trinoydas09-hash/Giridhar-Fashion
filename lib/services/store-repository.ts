@@ -365,7 +365,10 @@ async function loadSupabaseSnapshot(
       activity: INITIAL_STORE_SNAPSHOT.activity,
       knowledge_documents: includeDrafts ? knowledgeDocs : undefined,
     };
-  } catch {
+  } catch (error) {
+    // Admin requests must surface Supabase read failures instead of silently
+    // substituting the local seed snapshot, which can show incorrect variants.
+    if (includeDrafts) throw error;
     return loadLocalStore();
   }
 }
