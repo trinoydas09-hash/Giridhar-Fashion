@@ -599,25 +599,31 @@ export async function upsertProduct(
     const variantRows = input.variants.map((v) => ({
       id: !v.id || v.id.startsWith('var-new') ? `var-${crypto.randomUUID().slice(0, 8)}` : v.id,
       product_id: productId,
-      colour: v.colour,
+      colour: v.colour.trim(),
       colour_hex: v.colour_hex,
-      size: v.size,
+      size: v.size.trim(),
       sku: v.sku,
       stock_status: v.stock_status,
       stock_quantity: v.stock_quantity,
     }));
-    // Upsert variants before pruning removed rows. If validation or a unique
-    // colour/size constraint fails, the previous variants remain available.
+    // Match the database's actual unique key. A newly-created editor row may
+    // have a temporary/new ID even when the same product+colour+size already
+    // exists in Supabase; conflict on that key updates the existing variant.
+    let savedVariantIds: string[] = [];
     if (variantRows.length > 0) {
-      const { error: varErr } = await admin.from('product_variants').upsert(variantRows, { onConflict: 'id' });
+      const { data: upsertedVariantRows, error: varErr } = await admin
+        .from('product_variants')
+        .upsert(variantRows, { onConflict: 'product_id,colour,size' })
+        .select('id');
       if (varErr) throw new Error(varErr.message);
+      savedVariantIds = (upsertedVariantRows || []).map((row) => row.id);
     }
     const { data: savedVariantRows, error: variantReadErr } = await admin
       .from('product_variants')
       .select('id')
       .eq('product_id', productId);
     if (variantReadErr) throw new Error(variantReadErr.message);
-    const keptVariantIds = new Set(variantRows.map((row) => row.id));
+    const keptVariantIds = new Set(savedVariantIds);
     const staleVariantIds = (savedVariantRows || []).map((row) => row.id).filter((id) => !keptVariantIds.has(id));
     if (staleVariantIds.length > 0) {
       const { error: variantDeleteErr } = await admin
