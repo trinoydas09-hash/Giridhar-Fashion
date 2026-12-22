@@ -788,6 +788,7 @@ export function AdminDashboardClient() {
 
                 {editingProduct !== undefined && (
                   <AdminProductEditor
+                    key={editingProduct?.id ?? 'new-product'}
                     initialProduct={editingProduct}
                     categories={snapshot.categories}
                     token={session.token}
