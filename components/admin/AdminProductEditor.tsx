@@ -165,10 +165,15 @@ export function AdminProductEditor({
   };
 
   const handleAddVariantBatch = () => {
-    const sizeTokens = batchSizes
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const sizeTokens = Array.from(
+      new Map(
+        batchSizes
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((size) => [size.toLowerCase(), size])
+      ).values()
+    );
     if (!batchColour.trim() || sizeTokens.length === 0) return;
 
     const qty = Math.max(0, Number(batchQty) || 0);
@@ -203,6 +208,36 @@ export function AdminProductEditor({
     setSaving(true);
 
     try {
+      // Always use a fresh Supabase access token for product saves.
+      // The dashboard token can expire while the editor remains open.
+      let saveToken = token;
+      const supabase = createSupabaseBrowserClient();
+      if (supabase) {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !sessionData.session) {
+          throw new Error('Your admin session has expired. Please sign in again.');
+        }
+
+        let currentSession = sessionData.session;
+        if (currentSession.expires_at && currentSession.expires_at <= Math.floor(Date.now() / 1000) + 60) {
+          const { data: refreshedData, error: refreshError } = await supabase.auth.refreshSession();
+          if (refreshError || !refreshedData.session) {
+            throw new Error('Your admin session has expired. Please sign in again.');
+          }
+          currentSession = refreshedData.session;
+        }
+        saveToken = currentSession.access_token;
+      }
+
+      const variantKeys = new Set<string>();
+      for (const variant of variants) {
+        const key = `${variant.colour.trim().toLowerCase()}::${variant.size.trim().toLowerCase()}`;
+        if (variantKeys.has(key)) {
+          throw new Error('The same colour and size cannot be added more than once.');
+        }
+        variantKeys.add(key);
+      }
+
       const payload = {
         id: initialProduct?.id,
         name: name.trim(),
@@ -225,7 +260,7 @@ export function AdminProductEditor({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${saveToken}`,
         },
         body: JSON.stringify(payload),
       });
@@ -236,8 +271,8 @@ export function AdminProductEditor({
       }
       await onSaved();
       onClose();
-    } catch {
-      setError('Network error while saving product.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Network error while saving product.');
     } finally {
       setSaving(false);
     }
