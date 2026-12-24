@@ -596,35 +596,54 @@ export async function upsertProduct(
       if (imageDeleteErr) throw new Error(imageDeleteErr.message);
     }
 
-    const variantRows = input.variants.map((v) => ({
-      id: !v.id || v.id.startsWith('var-new') ? `var-${crypto.randomUUID().slice(0, 8)}` : v.id,
-      product_id: productId,
-      colour: v.colour.trim(),
-      colour_hex: v.colour_hex,
-      size: v.size.trim(),
-      sku: v.sku,
-      stock_status: v.stock_status,
-      stock_quantity: v.stock_quantity,
-    }));
-    // Match the database unique key, not only the editor's temporary row ID.
-    // This updates an existing product+colour+size row instead of inserting a
-    // second row that violates product_variants_product_id_colour_size_key.
-    let savedVariantIds: string[] = [];
+    // Reconcile submitted rows with the real database IDs before upserting.
+    // The editor may submit temporary IDs, and a colour/size edit may now match
+    // a row that already exists under a different ID. Reusing the persisted ID
+    // prevents a primary-key collision while the unique pair is being upserted.
+    const { data: existingVariantRows, error: existingVariantReadError } = await admin
+      .from('product_variants')
+      .select('id, colour, size')
+      .eq('product_id', productId);
+    if (existingVariantReadError) throw new Error(existingVariantReadError.message);
+
+    const existingByPair = new Map(
+      (existingVariantRows || []).map((row) => [
+        `${String(row.colour).trim().toLowerCase()}::${String(row.size).trim().toLowerCase()}`,
+        row.id,
+      ])
+    );
+    const existingIds = new Set((existingVariantRows || []).map((row) => row.id));
+    const variantRows = input.variants.map((v) => {
+      const colour = v.colour.trim();
+      const size = v.size.trim();
+      const pairKey = `${colour.toLowerCase()}::${size.toLowerCase()}`;
+      const matchedId = existingByPair.get(pairKey);
+      const id = matchedId || (v.id && existingIds.has(v.id) ? v.id : `var-${crypto.randomUUID().slice(0, 8)}`);
+      return {
+        id,
+        product_id: productId,
+        colour,
+        colour_hex: v.colour_hex,
+        size,
+        sku: v.sku,
+        stock_status: v.stock_status,
+        stock_quantity: v.stock_quantity,
+      };
+    });
+
+    // Upsert against the actual database unique key, then prune rows that were
+    // not submitted. Keep the returned persisted IDs for the saved product.
+    let savedVariantRows: ProductVariant[] = [];
     if (variantRows.length > 0) {
       const { data: upsertedVariantRows, error: varErr } = await admin
         .from('product_variants')
         .upsert(variantRows, { onConflict: 'product_id,colour,size' })
-        .select('id');
+        .select('*');
       if (varErr) throw new Error(varErr.message);
-      savedVariantIds = (upsertedVariantRows || []).map((row) => row.id);
+      savedVariantRows = (upsertedVariantRows || []) as ProductVariant[];
     }
-    const { data: savedVariantRows, error: variantReadErr } = await admin
-      .from('product_variants')
-      .select('id')
-      .eq('product_id', productId);
-    if (variantReadErr) throw new Error(variantReadErr.message);
-    const keptVariantIds = new Set(savedVariantIds);
-    const staleVariantIds = (savedVariantRows || []).map((row) => row.id).filter((id) => !keptVariantIds.has(id));
+    const keptVariantIds = new Set(savedVariantRows.map((row) => row.id));
+    const staleVariantIds = (existingVariantRows || []).map((row) => row.id).filter((id) => !keptVariantIds.has(id));
     if (staleVariantIds.length > 0) {
       const { error: variantDeleteErr } = await admin
         .from('product_variants')
@@ -639,7 +658,7 @@ export async function upsertProduct(
       category: undefined,
       specifications: Array.isArray(productRow.specifications) ? productRow.specifications : [],
       images: imageRows,
-      variants: variantRows,
+      variants: savedVariantRows,
     } as Product;
   }
 
