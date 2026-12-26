@@ -221,8 +221,6 @@ async function loadSupabaseSnapshot(
     const [
       { data: categories },
       { data: products },
-      { data: images },
-      { data: variants, error: variantsError },
       { data: banners },
       { data: sections },
       { data: promotions },
@@ -230,19 +228,53 @@ async function loadSupabaseSnapshot(
     ] = await Promise.all([
       client.from('categories').select('*').order('display_order', { ascending: true }),
       client.from('products').select('*').order('created_at', { ascending: false }),
-      client.from('product_images').select('*').order('display_order', { ascending: true }),
-      client.from('product_variants').select('*').order('created_at', { ascending: true }),
       client.from('homepage_banners').select('*').order('display_order', { ascending: true }),
       client.from('homepage_sections').select('*').order('display_order', { ascending: true }),
       client.from('promotions').select('*').order('created_at', { ascending: false }),
       client.from('store_settings').select('*').limit(1),
     ]);
 
-    // Variant rows are required for a correct admin product editor. Never silently
-    // treat a failed variant read as an empty list (the editor would show seed data).
-    if (variantsError) {
-      throw new Error(`Unable to load product variants: ${variantsError.message}`);
-    }
+    // Supabase REST returns at most 1,000 rows by default. These two tables
+    // already exceed that limit in production, so a single select silently
+    // omitted older/newer rows and made some products appear to have zero
+    // colours or missing images in the admin editor. Page until all rows load.
+    const PAGE_SIZE = 1000;
+    const loadAllProductImages = async (): Promise<ProductImage[]> => {
+      const rows: ProductImage[] = [];
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error } = await client
+          .from('product_images')
+          .select('*')
+          .order('display_order', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
+        if (error) throw new Error(`Unable to load product images: ${error.message}`);
+        const page = (data || []) as ProductImage[];
+        rows.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
+      return rows;
+    };
+    const loadAllProductVariants = async (): Promise<ProductVariant[]> => {
+      const rows: ProductVariant[] = [];
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error } = await client
+          .from('product_variants')
+          .select('*')
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
+        if (error) throw new Error(`Unable to load product variants: ${error.message}`);
+        const page = (data || []) as ProductVariant[];
+        rows.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
+      return rows;
+    };
+    const [images, variants] = await Promise.all([
+      loadAllProductImages(),
+      loadAllProductVariants(),
+    ]);
 
     // Optional tables from migration 004 / 005 / 006 with graceful seed fallback if not yet applied
     let offers: Offer[] = INITIAL_STORE_SNAPSHOT.offers;
@@ -596,35 +628,99 @@ export async function upsertProduct(
       if (imageDeleteErr) throw new Error(imageDeleteErr.message);
     }
 
-    const variantRows = input.variants.map((v) => ({
-      id: !v.id || v.id.startsWith('var-new') ? `var-${crypto.randomUUID().slice(0, 8)}` : v.id,
-      product_id: productId,
-      colour: v.colour.trim(),
-      colour_hex: v.colour_hex,
-      size: v.size.trim(),
-      sku: v.sku,
-      stock_status: v.stock_status,
-      stock_quantity: v.stock_quantity,
-    }));
-    // Match the database unique key, not only the editor's temporary row ID.
-    // This updates an existing product+colour+size row instead of inserting a
-    // second row that violates product_variants_product_id_colour_size_key.
-    let savedVariantIds: string[] = [];
-    if (variantRows.length > 0) {
-      const { data: upsertedVariantRows, error: varErr } = await admin
-        .from('product_variants')
-        .upsert(variantRows, { onConflict: 'product_id,colour,size' })
-        .select('id');
-      if (varErr) throw new Error(varErr.message);
-      savedVariantIds = (upsertedVariantRows || []).map((row) => row.id);
-    }
-    const { data: savedVariantRows, error: variantReadErr } = await admin
+    // Reconcile submitted rows with the real database IDs before upserting.
+    // The editor may submit temporary IDs, and a colour/size edit may now match
+    // a row that already exists under a different ID. Reusing the persisted ID
+    // prevents a primary-key collision while the unique pair is being upserted.
+    const { data: existingVariantRows, error: existingVariantReadError } = await admin
       .from('product_variants')
-      .select('id')
+      .select('id, colour, size')
       .eq('product_id', productId);
-    if (variantReadErr) throw new Error(variantReadErr.message);
-    const keptVariantIds = new Set(savedVariantIds);
-    const staleVariantIds = (savedVariantRows || []).map((row) => row.id).filter((id) => !keptVariantIds.has(id));
+    if (existingVariantReadError) throw new Error(existingVariantReadError.message);
+
+    const existingByPair = new Map(
+      (existingVariantRows || []).map((row) => [
+        `${String(row.colour).trim().toLowerCase()}::${String(row.size).trim().toLowerCase()}`,
+        row.id,
+      ])
+    );
+    const existingIds = new Set((existingVariantRows || []).map((row) => row.id));
+    const variantRows = input.variants.map((v) => {
+      const colour = v.colour.trim();
+      const size = v.size.trim();
+      const pairKey = `${colour.toLowerCase()}::${size.toLowerCase()}`;
+      const matchedId = existingByPair.get(pairKey);
+      const id = matchedId || (v.id && existingIds.has(v.id) ? v.id : `var-${crypto.randomUUID().slice(0, 8)}`);
+      return {
+        id,
+        product_id: productId,
+        colour,
+        colour_hex: v.colour_hex,
+        size,
+        sku: v.sku,
+        stock_status: v.stock_status,
+        stock_quantity: v.stock_quantity,
+      };
+    });
+
+    // Enforce the same case-insensitive pair uniqueness as the editor before
+    // touching the database. This keeps an invalid batch from partially saving.
+    const submittedPairKeys = new Set<string>();
+    for (const row of variantRows) {
+      const key = `${row.colour.toLowerCase()}::${row.size.toLowerCase()}`;
+      if (submittedPairKeys.has(key)) {
+        throw new Error(`Duplicate colour/size variant: ${row.colour} / ${row.size}.`);
+      }
+      submittedPairKeys.add(key);
+    }
+
+    // First upsert every submitted variant against the database's actual
+    // unique key. Do not use the upsert response as the source of truth for
+    // pruning: PostgREST may return an incomplete representation depending on
+    // the project's API/RLS configuration.
+    if (variantRows.length === 0) {
+      throw new Error('At least one colour/size variant is required.');
+    }
+    const { error: varErr } = await admin
+      .from('product_variants')
+      .upsert(variantRows, { onConflict: 'id' });
+    if (varErr) throw new Error(varErr.message);
+
+    // Read back the persisted rows and verify every requested colour/size
+    // pair exists before deleting anything. This prevents a partial/empty
+    // upsert response from making the editor wipe valid variants.
+    const { data: persistedVariantRows, error: persistedVariantReadError } = await admin
+      .from('product_variants')
+      .select('*')
+      .eq('product_id', productId);
+    if (persistedVariantReadError) throw new Error(persistedVariantReadError.message);
+
+    const persistedByPair = new Map(
+      (persistedVariantRows || []).map((row) => [
+        `${String(row.colour).trim().toLowerCase()}::${String(row.size).trim().toLowerCase()}`,
+        row,
+      ])
+    );
+    const missingPairs = variantRows.filter((row) =>
+      !persistedByPair.has(`${row.colour.trim().toLowerCase()}::${row.size.trim().toLowerCase()}`)
+    );
+    if (missingPairs.length > 0) {
+      throw new Error('Some colour/size variants were not saved. Existing variants were kept; please try Save again.');
+    }
+
+    const desiredPairKeys = new Set(
+      variantRows.map((row) => `${row.colour.trim().toLowerCase()}::${row.size.trim().toLowerCase()}`)
+    );
+    const savedVariantRows = (persistedVariantRows || []).filter((row) =>
+      desiredPairKeys.has(`${String(row.colour).trim().toLowerCase()}::${String(row.size).trim().toLowerCase()}`)
+    ) as ProductVariant[];
+
+    // Prune only after the read-back confirms that every submitted pair is
+    // safely persisted. Use the persisted IDs, not temporary editor IDs.
+    const keptVariantIds = new Set(savedVariantRows.map((row) => row.id));
+    const staleVariantIds = (existingVariantRows || [])
+      .map((row) => row.id)
+      .filter((id) => !keptVariantIds.has(id));
     if (staleVariantIds.length > 0) {
       const { error: variantDeleteErr } = await admin
         .from('product_variants')
@@ -639,7 +735,7 @@ export async function upsertProduct(
       category: undefined,
       specifications: Array.isArray(productRow.specifications) ? productRow.specifications : [],
       images: imageRows,
-      variants: variantRows,
+      variants: savedVariantRows,
     } as Product;
   }
 
