@@ -79,6 +79,7 @@ export function AdminProductEditor({
   const [batchHex, setBatchHex] = useState('#1D1D1D');
   const [batchSizes, setBatchSizes] = useState('S, M, L, XL');
   const [batchQty, setBatchQty] = useState('10');
+  const [variantFeedback, setVariantFeedback] = useState<string | null>(null);
   const [uploadColour, setUploadColour] = useState(initialProduct?.variants[0]?.colour || '');
 
   const [uploading, setUploading] = useState(false);
@@ -165,6 +166,7 @@ export function AdminProductEditor({
   };
 
   const handleAddVariantBatch = () => {
+    const colour = batchColour.trim().replace(/\\s+/g, ' ');
     const sizeTokens = Array.from(
       new Map(
         batchSizes
@@ -174,32 +176,43 @@ export function AdminProductEditor({
           .map((size) => [size.toLowerCase(), size])
       ).values()
     );
-    if (!batchColour.trim() || sizeTokens.length === 0) return;
+
+    if (!colour) {
+      setVariantFeedback('Please enter a colour name first.');
+      return;
+    }
+    if (sizeTokens.length === 0) {
+      setVariantFeedback('Please enter at least one size (for example: S, M, L, XL).');
+      return;
+    }
 
     const qty = Math.max(0, Number(batchQty) || 0);
     const prefix = slugify(name || 'gf').slice(0, 6).toUpperCase() || 'GF';
-    const colCode = batchColour.trim().slice(0, 3).toUpperCase();
+    const colCode = colour.slice(0, 3).toUpperCase();
+    const existingKeys = new Set(
+      variants.map((v) => `${(v.colour || '').trim().toLowerCase()}::${(v.size || '').trim().toLowerCase()}`)
+    );
+    const additions: ProductVariant[] = sizeTokens
+      .filter((size) => !existingKeys.has(`${colour.toLowerCase()}::${size.toLowerCase()}`))
+      .map((size, index) => ({
+        id: `var-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+        product_id: initialProduct?.id || '',
+        colour,
+        colour_hex: batchHex,
+        size,
+        sku: `${prefix}-${colCode}-${size.toUpperCase()}`,
+        stock_status: qty === 0 ? 'out_of_stock' : qty <= 3 ? 'low_stock' : 'in_stock',
+        stock_quantity: qty,
+        created_at: new Date().toISOString(),
+      }));
 
-    const additions: ProductVariant[] = [];
-    for (const size of sizeTokens) {
-      const exists = variants.some(
-        (v) => v.colour.toLowerCase() === batchColour.trim().toLowerCase() && v.size.toLowerCase() === size.toLowerCase()
-      );
-      if (!exists) {
-        additions.push({
-          id: `var-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          product_id: initialProduct?.id || '',
-          colour: batchColour.trim(),
-          colour_hex: batchHex,
-          size,
-          sku: `${prefix}-${colCode}-${size.toUpperCase()}`,
-          stock_status: qty === 0 ? 'out_of_stock' : qty <= 3 ? 'low_stock' : 'in_stock',
-          stock_quantity: qty,
-          created_at: new Date().toISOString(),
-        });
-      }
+    if (additions.length === 0) {
+      setVariantFeedback(`All sizes for ${colour} already exist. Change the colour or add different sizes.`);
+      return;
     }
+
     setVariants((prev) => [...prev, ...additions]);
+    setVariantFeedback(`Added ${additions.length} size variant(s) for ${colour}. Remember to Save Product.`);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -572,6 +585,11 @@ export function AdminProductEditor({
               >
                 Add Colour Sizes
               </button>
+              {variantFeedback && (
+                <p className="sm:col-span-2 text-xs font-medium text-[#173D32]" role="status" aria-live="polite">
+                  {variantFeedback}
+                </p>
+              )}
             </div>
 
             <div className="overflow-x-auto border border-[#E4DDD0] bg-white">
