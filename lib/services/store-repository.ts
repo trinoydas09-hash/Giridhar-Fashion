@@ -221,8 +221,6 @@ async function loadSupabaseSnapshot(
     const [
       { data: categories },
       { data: products },
-      { data: images },
-      { data: variants, error: variantsError },
       { data: banners },
       { data: sections },
       { data: promotions },
@@ -230,19 +228,53 @@ async function loadSupabaseSnapshot(
     ] = await Promise.all([
       client.from('categories').select('*').order('display_order', { ascending: true }),
       client.from('products').select('*').order('created_at', { ascending: false }),
-      client.from('product_images').select('*').order('display_order', { ascending: true }),
-      client.from('product_variants').select('*').order('created_at', { ascending: true }),
       client.from('homepage_banners').select('*').order('display_order', { ascending: true }),
       client.from('homepage_sections').select('*').order('display_order', { ascending: true }),
       client.from('promotions').select('*').order('created_at', { ascending: false }),
       client.from('store_settings').select('*').limit(1),
     ]);
 
-    // Variant rows are required for a correct admin product editor. Never silently
-    // treat a failed variant read as an empty list (the editor would show seed data).
-    if (variantsError) {
-      throw new Error(`Unable to load product variants: ${variantsError.message}`);
-    }
+    // Supabase REST returns at most 1,000 rows by default. These two tables
+    // already exceed that limit in production, so a single select silently
+    // omitted older/newer rows and made some products appear to have zero
+    // colours or missing images in the admin editor. Page until all rows load.
+    const PAGE_SIZE = 1000;
+    const loadAllProductImages = async (): Promise<ProductImage[]> => {
+      const rows: ProductImage[] = [];
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error } = await client
+          .from('product_images')
+          .select('*')
+          .order('display_order', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
+        if (error) throw new Error(`Unable to load product images: ${error.message}`);
+        const page = (data || []) as ProductImage[];
+        rows.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
+      return rows;
+    };
+    const loadAllProductVariants = async (): Promise<ProductVariant[]> => {
+      const rows: ProductVariant[] = [];
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error } = await client
+          .from('product_variants')
+          .select('*')
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
+        if (error) throw new Error(`Unable to load product variants: ${error.message}`);
+        const page = (data || []) as ProductVariant[];
+        rows.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
+      return rows;
+    };
+    const [images, variants] = await Promise.all([
+      loadAllProductImages(),
+      loadAllProductVariants(),
+    ]);
 
     // Optional tables from migration 004 / 005 / 006 with graceful seed fallback if not yet applied
     let offers: Offer[] = INITIAL_STORE_SNAPSHOT.offers;
