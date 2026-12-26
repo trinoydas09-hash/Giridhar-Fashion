@@ -663,6 +663,17 @@ export async function upsertProduct(
       };
     });
 
+    // Enforce the same case-insensitive pair uniqueness as the editor before
+    // touching the database. This keeps an invalid batch from partially saving.
+    const submittedPairKeys = new Set<string>();
+    for (const row of variantRows) {
+      const key = `${row.colour.toLowerCase()}::${row.size.toLowerCase()}`;
+      if (submittedPairKeys.has(key)) {
+        throw new Error(`Duplicate colour/size variant: ${row.colour} / ${row.size}.`);
+      }
+      submittedPairKeys.add(key);
+    }
+
     // First upsert every submitted variant against the database's actual
     // unique key. Do not use the upsert response as the source of truth for
     // pruning: PostgREST may return an incomplete representation depending on
@@ -672,7 +683,7 @@ export async function upsertProduct(
     }
     const { error: varErr } = await admin
       .from('product_variants')
-      .upsert(variantRows, { onConflict: 'product_id,colour,size' });
+      .upsert(variantRows, { onConflict: 'id' });
     if (varErr) throw new Error(varErr.message);
 
     // Read back the persisted rows and verify every requested colour/size
