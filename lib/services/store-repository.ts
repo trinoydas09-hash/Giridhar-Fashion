@@ -631,19 +631,53 @@ export async function upsertProduct(
       };
     });
 
-    // Upsert against the actual database unique key, then prune rows that were
-    // not submitted. Keep the returned persisted IDs for the saved product.
-    let savedVariantRows: ProductVariant[] = [];
-    if (variantRows.length > 0) {
-      const { data: upsertedVariantRows, error: varErr } = await admin
-        .from('product_variants')
-        .upsert(variantRows, { onConflict: 'product_id,colour,size' })
-        .select('*');
-      if (varErr) throw new Error(varErr.message);
-      savedVariantRows = (upsertedVariantRows || []) as ProductVariant[];
+    // First upsert every submitted variant against the database's actual
+    // unique key. Do not use the upsert response as the source of truth for
+    // pruning: PostgREST may return an incomplete representation depending on
+    // the project's API/RLS configuration.
+    if (variantRows.length === 0) {
+      throw new Error('At least one colour/size variant is required.');
     }
+    const { error: varErr } = await admin
+      .from('product_variants')
+      .upsert(variantRows, { onConflict: 'product_id,colour,size' });
+    if (varErr) throw new Error(varErr.message);
+
+    // Read back the persisted rows and verify every requested colour/size
+    // pair exists before deleting anything. This prevents a partial/empty
+    // upsert response from making the editor wipe valid variants.
+    const { data: persistedVariantRows, error: persistedVariantReadError } = await admin
+      .from('product_variants')
+      .select('*')
+      .eq('product_id', productId);
+    if (persistedVariantReadError) throw new Error(persistedVariantReadError.message);
+
+    const persistedByPair = new Map(
+      (persistedVariantRows || []).map((row) => [
+        `${String(row.colour).trim().toLowerCase()}::${String(row.size).trim().toLowerCase()}`,
+        row,
+      ])
+    );
+    const missingPairs = variantRows.filter((row) =>
+      !persistedByPair.has(`${row.colour.trim().toLowerCase()}::${row.size.trim().toLowerCase()}`)
+    );
+    if (missingPairs.length > 0) {
+      throw new Error('Some colour/size variants were not saved. Existing variants were kept; please try Save again.');
+    }
+
+    const desiredPairKeys = new Set(
+      variantRows.map((row) => `${row.colour.trim().toLowerCase()}::${row.size.trim().toLowerCase()}`)
+    );
+    const savedVariantRows = (persistedVariantRows || []).filter((row) =>
+      desiredPairKeys.has(`${String(row.colour).trim().toLowerCase()}::${String(row.size).trim().toLowerCase()}`)
+    ) as ProductVariant[];
+
+    // Prune only after the read-back confirms that every submitted pair is
+    // safely persisted. Use the persisted IDs, not temporary editor IDs.
     const keptVariantIds = new Set(savedVariantRows.map((row) => row.id));
-    const staleVariantIds = (existingVariantRows || []).map((row) => row.id).filter((id) => !keptVariantIds.has(id));
+    const staleVariantIds = (existingVariantRows || [])
+      .map((row) => row.id)
+      .filter((id) => !keptVariantIds.has(id));
     if (staleVariantIds.length > 0) {
       const { error: variantDeleteErr } = await admin
         .from('product_variants')
