@@ -21,6 +21,8 @@ const offerSchema = z.object({
   badge_text: z.string().trim().max(40).default(''),
   eligible_product_ids: z.array(z.string()).default([]),
   eligible_category_ids: z.array(z.string()).default([]),
+  combo_category_x_id: z.string().nullable().default(null),
+  combo_category_y_id: z.string().nullable().default(null),
   min_quantity: z.number().int().min(1).max(100).default(1),
   get_free_quantity: z.number().int().min(0).max(50).default(0),
   free_product_id: z.string().nullable().default(null),
@@ -31,7 +33,12 @@ const offerSchema = z.object({
   end_date: z.string().min(8),
   banner_image_url: z.string().nullable().default(null),
   is_active: z.boolean().default(true),
-});
+}).refine(
+  (offer) => offer.offer_type !== 'bundle_combo' ||
+    (!offer.combo_category_x_id && !offer.combo_category_y_id) ||
+    Boolean(offer.combo_category_x_id && offer.combo_category_y_id && offer.combo_category_x_id !== offer.combo_category_y_id),
+  { message: 'Select two different categories for the X + Y combo.' }
+);
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdminRequest(req);
