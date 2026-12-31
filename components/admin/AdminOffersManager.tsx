@@ -323,7 +323,7 @@ export function AdminOffersManager({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-[#D8CFC0] bg-white p-4">
               <div>
                 <label className="block text-xs font-semibold uppercase mb-1">Category X</label>
-                <select required value={form.combo_category_x_id || ''} onChange={(e) => setForm((prev) => ({
+                <select required={!form.id} value={form.combo_category_x_id || ''} onChange={(e) => setForm((prev) => ({
                   ...prev,
                   combo_category_x_id: e.target.value || null,
                   combo_category_y_id: e.target.value === prev.combo_category_y_id ? null : prev.combo_category_y_id,
@@ -337,7 +337,7 @@ export function AdminOffersManager({
               </div>
               <div>
                 <label className="block text-xs font-semibold uppercase mb-1">Category Y</label>
-                <select required value={form.combo_category_y_id || ''} onChange={(e) => setForm((prev) => ({
+                <select required={!form.id} value={form.combo_category_y_id || ''} onChange={(e) => setForm((prev) => ({
                   ...prev,
                   combo_category_y_id: e.target.value || null,
                   eligible_category_ids: [],
