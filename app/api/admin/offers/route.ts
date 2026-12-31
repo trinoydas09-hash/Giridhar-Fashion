@@ -35,6 +35,7 @@ const offerSchema = z.object({
   is_active: z.boolean().default(true),
 }).refine(
   (offer) => offer.offer_type !== 'bundle_combo' ||
+    (!offer.combo_category_x_id && !offer.combo_category_y_id) ||
     Boolean(offer.combo_category_x_id && offer.combo_category_y_id && offer.combo_category_x_id !== offer.combo_category_y_id),
   { message: 'Select two different categories for the X + Y combo.' }
 );
