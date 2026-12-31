@@ -139,6 +139,8 @@ export interface Offer {
   badge_text: string;
   eligible_product_ids: string[];
   eligible_category_ids: string[];
+  combo_category_x_id?: string | null;
+  combo_category_y_id?: string | null;
   min_quantity: number;
   get_free_quantity: number;
   free_product_id: string | null;
