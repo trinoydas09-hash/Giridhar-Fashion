@@ -27,6 +27,9 @@ export function isOfferCurrentlyValid(offer: Offer, referenceDate?: string): boo
 }
 
 export function isProductEligibleForOffer(product: Product, offer: Offer): boolean {
+  if (offer.offer_type === 'bundle_combo' && offer.combo_category_x_id && offer.combo_category_y_id) {
+    return product.category_id === offer.combo_category_x_id || product.category_id === offer.combo_category_y_id;
+  }
   const hasProducts = offer.eligible_product_ids.length > 0;
   const hasCategories = offer.eligible_category_ids.length > 0;
   if (!hasProducts && !hasCategories) {
@@ -187,6 +190,37 @@ function evaluateSingleOffer(
     }
 
     case 'bundle_combo': {
+      if (offer.combo_category_x_id && offer.combo_category_y_id) {
+        const specialPrice = offer.special_bundle_price ?? 0;
+        if (specialPrice <= 0) return { discount: 0, freeItems: [], consumedUnitIndices: [], summary: '', hint: null };
+        const xUnits = eligibleUnits
+          .filter((u) => productById.get(u.product_id)?.category_id === offer.combo_category_x_id)
+          .sort((a, b) => a.unit_price - b.unit_price);
+        const yUnits = eligibleUnits
+          .filter((u) => productById.get(u.product_id)?.category_id === offer.combo_category_y_id)
+          .sort((a, b) => a.unit_price - b.unit_price);
+        const sets = Math.min(xUnits.length, yUnits.length);
+        if (sets === 0) {
+          const missing = xUnits.length > 0 ? 'Y' : yUnits.length > 0 ? 'X' : 'X and Y';
+          return {
+            discount: 0,
+            freeItems: [],
+            consumedUnitIndices: [],
+            summary: '',
+            hint: `Add 1 item from Category ${missing} to unlock the ${offer.name} combo.`,
+          };
+        }
+        const pairedUnits = [...xUnits.slice(0, sets), ...yUnits.slice(0, sets)];
+        const regularTotal = pairedUnits.reduce((sum, unit) => sum + unit.unit_price, 0);
+        const discount = Math.max(0, regularTotal - sets * specialPrice);
+        return {
+          discount,
+          freeItems: [],
+          consumedUnitIndices: pairedUnits.map((unit) => unit.unit_index),
+          summary: `${offer.name}: ${sets} X + Y combo${sets > 1 ? 's' : ''} at special price`,
+          hint: null,
+        };
+      }
       const minQty = Math.max(2, offer.min_quantity || offer.eligible_product_ids.length || 2);
       // If multiple specific products are selected as a curated combo, encourage completing the set
       const distinctRequired = offer.eligible_product_ids;

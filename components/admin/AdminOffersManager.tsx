@@ -15,6 +15,8 @@ function createEmptyOffer(): Partial<Offer> {
     badge_text: '',
     eligible_product_ids: [],
     eligible_category_ids: [],
+    combo_category_x_id: null,
+    combo_category_y_id: null,
     min_quantity: 1,
     get_free_quantity: 0,
     free_product_id: null,
@@ -79,8 +81,10 @@ export function AdminOffersManager({
       defaults.get_free_quantity = 0;
       defaults.special_bundle_price = form.special_bundle_price ?? 2990;
     } else if (nextType === 'bundle_combo') {
-      defaults.min_quantity = Math.max(2, form.min_quantity || 2);
-      defaults.special_bundle_price = form.special_bundle_price ?? 4500;
+      defaults.min_quantity = 2;
+      defaults.special_bundle_price = form.special_bundle_price ?? 1299;
+      defaults.combo_category_x_id = form.combo_category_x_id ?? null;
+      defaults.combo_category_y_id = form.combo_category_y_id ?? null;
     } else if (nextType === 'percentage_discount') {
       defaults.min_quantity = form.min_quantity || 1;
       defaults.discount_percentage = form.discount_percentage ?? 10;
@@ -119,6 +123,8 @@ export function AdminOffersManager({
         badge_text: form.badge_text || '',
         eligible_product_ids: form.eligible_product_ids || [],
         eligible_category_ids: form.eligible_category_ids || [],
+        combo_category_x_id: form.combo_category_x_id || null,
+        combo_category_y_id: form.combo_category_y_id || null,
         min_quantity: Number(form.min_quantity) || 1,
         get_free_quantity: Number(form.get_free_quantity) || 0,
         free_product_id: form.free_product_id || null,
@@ -313,6 +319,41 @@ export function AdminOffersManager({
             Offer Calculation Rules
           </p>
 
+          {offerType === 'bundle_combo' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-[#D8CFC0] bg-white p-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1">Category X</label>
+                <select required={!form.id} value={form.combo_category_x_id || ''} onChange={(e) => setForm((prev) => ({
+                  ...prev,
+                  combo_category_x_id: e.target.value || null,
+                  combo_category_y_id: e.target.value === prev.combo_category_y_id ? null : prev.combo_category_y_id,
+                  eligible_category_ids: [],
+                  eligible_product_ids: [],
+                  min_quantity: 2,
+                }))} className="w-full border border-[#D8CFC0] px-3 py-2 text-sm bg-white">
+                  <option value="">Select Category X</option>
+                  {categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1">Category Y</label>
+                <select required={!form.id} value={form.combo_category_y_id || ''} onChange={(e) => setForm((prev) => ({
+                  ...prev,
+                  combo_category_y_id: e.target.value || null,
+                  eligible_category_ids: [],
+                  eligible_product_ids: [],
+                  min_quantity: 2,
+                }))} className="w-full border border-[#D8CFC0] px-3 py-2 text-sm bg-white">
+                  <option value="">Select a different Category Y</option>
+                  {categories.filter((cat) => cat.id !== form.combo_category_x_id).map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                </select>
+              </div>
+              <p className="sm:col-span-2 text-[11px] text-[#5A5853]">
+                One item from X + one item from Y makes one combo. Two items from the same category do not qualify. Each extra X + Y pair receives the combo price again.
+              </p>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-semibold uppercase mb-1">
@@ -322,7 +363,8 @@ export function AdminOffersManager({
                 type="number"
                 min={1}
                 max={100}
-                value={form.min_quantity ?? 1}
+                value={offerType === 'bundle_combo' ? 2 : (form.min_quantity ?? 1)}
+                disabled={offerType === 'bundle_combo'}
                 onChange={(e) =>
                   setForm({ ...form, min_quantity: Math.max(1, Number(e.target.value) || 1) })
                 }
@@ -650,6 +692,9 @@ export function AdminOffersManager({
                     <p className="text-xs text-[#5A5853] line-clamp-1">{offer.description}</p>
                     <p className="text-[11px] text-[#7A756D] tabular-nums">
                       Valid {offer.start_date} – {offer.end_date} · Min Qty {offer.min_quantity}
+                      {offer.combo_category_x_id && offer.combo_category_y_id
+                        ? ` · ${categories.find((cat) => cat.id === offer.combo_category_x_id)?.name || 'Category X'} + ${categories.find((cat) => cat.id === offer.combo_category_y_id)?.name || 'Category Y'}`
+                        : ''}
                       {offer.special_bundle_price
                         ? ` · Bundle ${formatPrice(offer.special_bundle_price, currencySymbol)}`
                         : ''}
