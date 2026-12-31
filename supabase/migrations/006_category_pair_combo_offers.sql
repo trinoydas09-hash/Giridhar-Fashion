@@ -8,4 +8,7 @@ alter table public.offers
 
 alter table public.offers
   add constraint offers_combo_categories_must_differ
-  check (combo_category_x_id is null or combo_category_y_id is null or combo_category_x_id <> combo_category_y_id);
+  check (
+    (combo_category_x_id is null and combo_category_y_id is null)
+    or (combo_category_x_id is not null and combo_category_y_id is not null and combo_category_x_id <> combo_category_y_id)
+  );
